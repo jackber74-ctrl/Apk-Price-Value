@@ -1,0 +1,121 @@
+import { pool, query } from './db';
+import {
+  INVOICE_STATUSES, PAYMENT_FORMS, PAYMENT_MEANS, addDays, cleanConfig, cleanItems, formatInvoiceNumber, invoiceProblem, invoiceTotals, isDate,
+  type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type SalesInvoice,
+} from './sales-invoice';
+
+const CONFIG_COLS = 'inv_prefix, inv_next, inv_regime, inv_iva_rate, inv_resolution, inv_footer';
+type ConfigRow = { inv_prefix: string; inv_next: number; inv_regime: string; inv_iva_rate: number; inv_resolution: string; inv_footer: string };
+
+const toConfig = (r: ConfigRow): InvoiceConfig =>
+  cleanConfig({ prefix: r.inv_prefix, next: r.inv_next, regime: r.inv_regime, iva_rate: r.inv_iva_rate, resolution: r.inv_resolution, footer: r.inv_footer });
+
+/** La configuración con el siguiente consecutivo real (nunca uno ya usado). */
+export async function loadConfig(uid: number): Promise<InvoiceConfig> {
+  const [r] = await query<ConfigRow>(`SELECT ${CONFIG_COLS} FROM users WHERE id = $1`, [uid]);
+  const cfg = toConfig(r);
+  const [m] = await query<{ max: number }>('SELECT COALESCE(MAX(seq), 0)::int AS max FROM sales_invoices WHERE user_id = $1 AND prefix = $2', [uid, cfg.prefix]);
+  return { ...cfg, next: Math.max(cfg.next, (m?.max ?? 0) + 1) };
+}
+
+export async function saveConfig(uid: number, body: Record<string, unknown>) {
+  const c = cleanConfig(body);
+  await query(
+    `UPDATE users SET inv_prefix = $2, inv_next = $3, inv_regime = $4, inv_iva_rate = $5, inv_resolution = $6, inv_footer = $7 WHERE id = $1`,
+    [uid, c.prefix, c.next, c.regime, c.iva_rate, c.resolution, c.footer],
+  );
+  return loadConfig(uid);
+}
+
+export const listInvoices = (uid: number) =>
+  query<SalesInvoice>('SELECT * FROM sales_invoices WHERE user_id = $1 ORDER BY issue_date DESC, seq DESC', [uid]);
+
+const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+const party = (o: unknown): InvoiceParty => {
+  const p = (o ?? {}) as Record<string, unknown>;
+  return { name: text(p.name, 200), doc: text(p.doc, 40), phone: text(p.phone, 40), email: text(p.email, 120), address: text(p.address, 200) };
+};
+const ownedId = async (table: 'customers' | 'estimates', v: unknown, uid: number) => {
+  const id = parseInt(String(v), 10);
+  if (!Number.isFinite(id)) return null;
+  const found = await query(`SELECT 1 FROM ${table} WHERE id = $1 AND user_id = $2`, [id, uid]);
+  return found.length ? id : null;
+};
+
+export class InvoiceError extends Error {}
+
+/**
+ * Emite una factura: toma el siguiente consecutivo dentro de una transacción (bloqueando la fila del usuario
+ * para que dos clics seguidos no repitan número) y copia los datos del negocio tal como están hoy.
+ */
+export async function issueInvoice(uid: number, b: Record<string, unknown>): Promise<SalesInvoice> {
+  const items = cleanItems(b.items).filter((i) => i.name);
+  const customer = party(b.customer);
+  const customerId = await ownedId('customers', b.customer_id, uid);
+  const estimateId = await ownedId('estimates', b.estimate_id, uid);
+  const issue = isDate(b.issue_date) ? String(b.issue_date).slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const form = PAYMENT_FORMS.includes(b.payment_form as never) ? String(b.payment_form) : 'Contado';
+  const means = PAYMENT_MEANS.includes(b.payment_means as never) ? String(b.payment_means) : 'Efectivo';
+  let due = isDate(b.due_date) ? String(b.due_date).slice(0, 10) : issue;
+  if (form === 'Contado' || due < issue) due = form === 'Contado' ? issue : addDays(issue, 30);
+
+  const client = await pool().connect();
+  try {
+    await client.query('BEGIN');
+    const {
+      rows: [u],
+    } = await client.query(
+      `SELECT name, biz_nit, biz_phone, biz_email, biz_address, ${CONFIG_COLS} FROM users WHERE id = $1 FOR UPDATE`,
+      [uid],
+    );
+    const cfg = toConfig(u);
+    const seller: InvoiceSeller = {
+      name: text(u.name, 200), doc: text(u.biz_nit, 40), phone: text(u.biz_phone, 40), email: text(u.biz_email, 120), address: text(u.biz_address, 200),
+      regime: cfg.regime, resolution: cfg.resolution, footer: cfg.footer,
+    };
+    const problem = invoiceProblem({ customer, items, seller });
+    if (problem) throw new InvoiceError(problem);
+
+    const {
+      rows: [m],
+    } = await client.query('SELECT COALESCE(MAX(seq), 0)::int AS max FROM sales_invoices WHERE user_id = $1 AND prefix = $2', [uid, cfg.prefix]);
+    const seq = Math.max(cfg.next, m.max + 1);
+    const t = invoiceTotals(items, Number(b.discount_pct), b.iva_pct == null ? cfg.iva_rate : Number(b.iva_pct), cfg.regime);
+
+    const {
+      rows: [row],
+    } = await client.query(
+      `INSERT INTO sales_invoices (user_id, estimate_id, customer_id, customer, seller, prefix, seq, number, issue_date, due_date,
+         payment_form, payment_means, items, discount_pct, iva_pct, subtotal, discount, iva, total, notes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+      [
+        uid, estimateId, customerId, JSON.stringify(customer), JSON.stringify(seller), cfg.prefix, seq, formatInvoiceNumber(cfg.prefix, seq), issue, due,
+        form, means, JSON.stringify(items), Math.min(Math.max(Number(b.discount_pct) || 0, 0), 100), t.iva_pct, t.subtotal, t.discount, t.iva, t.total,
+        text(b.notes, 2000),
+      ],
+    );
+    await client.query('UPDATE users SET inv_next = $2 WHERE id = $1', [uid, seq + 1]);
+    await client.query('COMMIT');
+    return row as SalesInvoice;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Solo cambia el estado: pagada, pendiente (Emitida) o anulada. Una factura anulada ya no cambia. */
+export async function setInvoiceStatus(uid: number, id: number, b: Record<string, unknown>) {
+  const status = String(b.status ?? '');
+  if (!INVOICE_STATUSES.includes(status as never)) throw new InvoiceError('Estado no válido.');
+  const reason = text(b.void_reason, 300);
+  if (status === 'Anulada' && !reason) throw new InvoiceError('Escribe el motivo de la anulación.');
+  const [row] = await query<SalesInvoice>(
+    `UPDATE sales_invoices SET status = $3, void_reason = CASE WHEN $3 = 'Anulada' THEN $4 ELSE void_reason END
+     WHERE id = $1 AND user_id = $2 AND status <> 'Anulada' RETURNING *`,
+    [id, uid, status, reason],
+  );
+  if (!row) throw new InvoiceError('La factura no existe o ya está anulada.');
+  return row;
+}

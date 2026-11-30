@@ -269,6 +269,7 @@ function Cotizador() {
         <div className="row no-print">
           <button type="button" onClick={save}>{draft.id ? 'Guardar cambios' : 'Guardar cotización'}</button>
           <button type="button" className="ghost" onClick={() => window.print()}>Imprimir / PDF</button>
+          {draft.id && <Link href={`/app/facturacion?cotizacion=${draft.id}`} className="btn ghost">Facturar</Link>}
           {draft.id && <button type="button" className="ghost" onClick={() => duplicate(draft as Estimate)}>Duplicar</button>}
           {draft.id && <button type="button" className="danger" onClick={() => del(draft.id!)}>Eliminar</button>}
         </div>
