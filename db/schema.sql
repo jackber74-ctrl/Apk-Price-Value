@@ -308,4 +308,8 @@ CREATE TABLE IF NOT EXISTS sales_invoices (
   UNIQUE (user_id, prefix, seq)
 );
 ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
+-- Factura electrónica hecha a mano en el Facturador Gratuito de la DIAN a partir de esta factura simple.
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_cufe TEXT NOT NULL DEFAULT '';
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_date DATE;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
