@@ -309,3 +309,17 @@ CREATE TABLE IF NOT EXISTS sales_invoices (
 );
 ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
+
+-- ---------- Numeración alfanumérica A0000 … Z9999 (cotizaciones y facturas) ----------
+-- Cada cuenta tiene su propio rango para facturas y otro para cotizaciones. Se guarda el índice del siguiente
+-- número: 0 = A0000, 26 = A0026, 10000 = B0000. Las facturas y cotizaciones que ya existían conservan su número.
+-- La primera vez, si la cuenta ya numeraba facturas con una sola letra (p. ej. prefijo A, siguiente 26), sigue desde ahí (A0026).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'inv_range_next') THEN
+    ALTER TABLE users ADD COLUMN inv_range_next INTEGER NOT NULL DEFAULT 0;
+    UPDATE users SET inv_range_next = (ascii(inv_prefix) - 65) * 10000 + inv_next
+      WHERE inv_prefix ~ '^[A-Z]$' AND inv_next BETWEEN 0 AND 9999;
+  END IF;
+END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS est_range_next INTEGER NOT NULL DEFAULT 0;

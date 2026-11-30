@@ -1,34 +1,42 @@
 import { pool, query } from './db';
+import { PER_LETTER, RANGE_MAX, splitRangeNumber } from './numbering';
 import {
-  INVOICE_STATUSES, PAYMENT_FORMS, PAYMENT_MEANS, addDays, cleanConfig, cleanItems, formatInvoiceNumber, invoiceProblem, invoiceTotals, isDate, paidAmount,
+  INVOICE_STATUSES, PAYMENT_FORMS, PAYMENT_MEANS, addDays, cleanConfig, cleanItems, invoiceProblem, invoiceTotals, isDate, paidAmount,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type SalesInvoice,
 } from './sales-invoice';
 
-const CONFIG_COLS = 'inv_prefix, inv_next, inv_regime, inv_iva_rate, inv_resolution, inv_footer';
-type ConfigRow = { inv_prefix: string; inv_next: number; inv_regime: string; inv_iva_rate: number; inv_resolution: string; inv_footer: string };
+const CONFIG_COLS = 'inv_range_next, inv_regime, inv_iva_rate, inv_resolution, inv_footer';
+type ConfigRow = { inv_range_next: number; inv_regime: string; inv_iva_rate: number; inv_resolution: string; inv_footer: string };
 
 const toConfig = (r: ConfigRow): InvoiceConfig =>
-  cleanConfig({ prefix: r.inv_prefix, next: r.inv_next, regime: r.inv_regime, iva_rate: r.inv_iva_rate, resolution: r.inv_resolution, footer: r.inv_footer });
+  cleanConfig({ next: r.inv_range_next, regime: r.inv_regime, iva_rate: r.inv_iva_rate, resolution: r.inv_resolution, footer: r.inv_footer });
+
+/**
+ * Índice siguiente al mayor ya usado en el rango A0000 … Z9999. Cuenta también las facturas del formato
+ * anterior con prefijo de una letra (A26 = A0026), para no repetir un número que ya salió.
+ */
+const MAX_USED_SQL = `SELECT COALESCE(MAX((ascii(prefix) - 65) * ${PER_LETTER} + seq), -1)::int AS max
+  FROM sales_invoices WHERE user_id = $1 AND prefix ~ '^[A-Z]$' AND seq BETWEEN 0 AND ${PER_LETTER - 1}`;
 
 /** La configuración con el siguiente consecutivo real (nunca uno ya usado). */
 export async function loadConfig(uid: number): Promise<InvoiceConfig> {
   const [r] = await query<ConfigRow>(`SELECT ${CONFIG_COLS} FROM users WHERE id = $1`, [uid]);
   const cfg = toConfig(r);
-  const [m] = await query<{ max: number }>('SELECT COALESCE(MAX(seq), 0)::int AS max FROM sales_invoices WHERE user_id = $1 AND prefix = $2', [uid, cfg.prefix]);
-  return { ...cfg, next: Math.max(cfg.next, (m?.max ?? 0) + 1) };
+  const [m] = await query<{ max: number }>(MAX_USED_SQL, [uid]);
+  return { ...cfg, next: Math.max(cfg.next, (m?.max ?? -1) + 1) };
 }
 
 export async function saveConfig(uid: number, body: Record<string, unknown>) {
   const c = cleanConfig(body);
   await query(
-    `UPDATE users SET inv_prefix = $2, inv_next = $3, inv_regime = $4, inv_iva_rate = $5, inv_resolution = $6, inv_footer = $7 WHERE id = $1`,
-    [uid, c.prefix, c.next, c.regime, c.iva_rate, c.resolution, c.footer],
+    `UPDATE users SET inv_range_next = $2, inv_regime = $3, inv_iva_rate = $4, inv_resolution = $5, inv_footer = $6 WHERE id = $1`,
+    [uid, c.next, c.regime, c.iva_rate, c.resolution, c.footer],
   );
   return loadConfig(uid);
 }
 
 export const listInvoices = (uid: number) =>
-  query<SalesInvoice>('SELECT * FROM sales_invoices WHERE user_id = $1 ORDER BY issue_date DESC, seq DESC', [uid]);
+  query<SalesInvoice>('SELECT * FROM sales_invoices WHERE user_id = $1 ORDER BY issue_date DESC, id DESC', [uid]);
 
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const party = (o: unknown): InvoiceParty => {
@@ -45,7 +53,7 @@ const ownedId = async (table: 'customers' | 'estimates', v: unknown, uid: number
 export class InvoiceError extends Error {}
 
 /**
- * Emite una factura: toma el siguiente consecutivo dentro de una transacción (bloqueando la fila del usuario
+ * Emite una factura: toma el siguiente número del rango (A0000, A0001…) dentro de una transacción (bloqueando la fila del usuario
  * para que dos clics seguidos no repitan número) y copia los datos del negocio tal como están hoy.
  */
 export async function issueInvoice(uid: number, b: Record<string, unknown>): Promise<SalesInvoice> {
@@ -78,8 +86,10 @@ export async function issueInvoice(uid: number, b: Record<string, unknown>): Pro
 
     const {
       rows: [m],
-    } = await client.query('SELECT COALESCE(MAX(seq), 0)::int AS max FROM sales_invoices WHERE user_id = $1 AND prefix = $2', [uid, cfg.prefix]);
-    const seq = Math.max(cfg.next, m.max + 1);
+    } = await client.query(MAX_USED_SQL, [uid]);
+    const index = Math.max(cfg.next, m.max + 1);
+    if (index >= RANGE_MAX) throw new InvoiceError('Se acabó el rango de numeración (Z9999).');
+    const { prefix, seq, number } = splitRangeNumber(index);
     const t = invoiceTotals(items, Number(b.discount_pct), b.iva_pct == null ? cfg.iva_rate : Number(b.iva_pct), cfg.regime);
     const paid = paidAmount(b.paid, t.total, form);
 
@@ -90,12 +100,12 @@ export async function issueInvoice(uid: number, b: Record<string, unknown>): Pro
          payment_form, payment_means, items, discount_pct, iva_pct, subtotal, discount, iva, total, notes, paid, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING *`,
       [
-        uid, estimateId, customerId, JSON.stringify(customer), JSON.stringify(seller), cfg.prefix, seq, formatInvoiceNumber(cfg.prefix, seq), issue, due,
+        uid, estimateId, customerId, JSON.stringify(customer), JSON.stringify(seller), prefix, seq, number, issue, due,
         form, means, JSON.stringify(items), Math.min(Math.max(Number(b.discount_pct) || 0, 0), 100), t.iva_pct, t.subtotal, t.discount, t.iva, t.total,
         text(b.notes, 2000), paid, paid >= t.total ? 'Pagada' : 'Emitida',
       ],
     );
-    await client.query('UPDATE users SET inv_next = $2 WHERE id = $1', [uid, seq + 1]);
+    await client.query('UPDATE users SET inv_range_next = $2 WHERE id = $1', [uid, index + 1]);
     await client.query('COMMIT');
     return row as SalesInvoice;
   } catch (e) {

@@ -4,6 +4,7 @@ import { requireUser, jsonError } from '@/lib/auth';
 import { RESOURCES, cleanRow } from '@/lib/resources';
 import { checkRefs } from '@/lib/refs';
 import { requireFeature } from '@/lib/plan-server';
+import { EstimateNumberError, createEstimate } from '@/lib/estimate-number-server';
 
 type Ctx = { params: Promise<{ resource: string }> };
 
@@ -31,6 +32,15 @@ export async function POST(req: Request, ctx: Ctx) {
     await checkRefs(res, row, uid);
   } catch (e) {
     return jsonError((e as Error).message);
+  }
+  if (res.table === 'estimates') {
+    // El número de la cotización lo pone el servidor (A0000, A0001…), no el navegador.
+    try {
+      return NextResponse.json({ row: await createEstimate(uid, row) }, { status: 201 });
+    } catch (e) {
+      if (e instanceof EstimateNumberError) return jsonError(e.message);
+      throw e;
+    }
   }
   const cols = Object.keys(row);
   const sql = `INSERT INTO ${res.table} (user_id${cols.map((c) => `, ${c}`).join('')})
