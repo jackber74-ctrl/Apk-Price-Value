@@ -111,6 +111,7 @@ export async function issueInvoice(uid: number, b: Record<string, unknown>): Pro
  * El contenido de la factura no se toca y una factura anulada ya no cambia.
  */
 export async function setInvoiceStatus(uid: number, id: number, b: Record<string, unknown>) {
+  if (b.dian !== undefined) return setDianInfo(uid, id, (b.dian ?? {}) as Record<string, unknown>);
   if (b.paid !== undefined && b.status === undefined) {
     const [cur] = await query<{ total: number }>(`SELECT total FROM sales_invoices WHERE id = $1 AND user_id = $2 AND status <> 'Anulada'`, [id, uid]);
     if (!cur) throw new InvoiceError('La factura no existe o ya está anulada.');
@@ -131,6 +132,24 @@ export async function setInvoiceStatus(uid: number, id: number, b: Record<string
        paid = CASE WHEN $3 = 'Pagada' THEN total WHEN $3 = 'Emitida' THEN 0 ELSE paid END
      WHERE id = $1 AND user_id = $2 AND status <> 'Anulada' RETURNING *`,
     [id, uid, status, reason],
+  );
+  if (!row) throw new InvoiceError('La factura no existe o ya está anulada.');
+  return row;
+}
+
+/**
+ * Guarda (o borra, si llega vacío) el número y el CUFE de la factura electrónica que se hizo a mano en el
+ * Facturador Gratuito de la DIAN con los datos de esta factura. No cambia nada más de la factura.
+ */
+export async function setDianInfo(uid: number, id: number, d: Record<string, unknown>) {
+  const number = text(d.number, 40).toUpperCase();
+  const cufe = text(d.cufe, 200).replace(/\s/g, '');
+  if (cufe && !/^[0-9a-fA-F]{20,200}$/.test(cufe)) throw new InvoiceError('El CUFE solo tiene letras de la a a la f y números (cópialo completo del PDF o del correo de la DIAN).');
+  const date = number || cufe ? (isDate(d.date) ? String(d.date).slice(0, 10) : new Date().toISOString().slice(0, 10)) : null;
+  const [row] = await query<SalesInvoice>(
+    `UPDATE sales_invoices SET dian_number = $3, dian_cufe = $4, dian_date = $5
+     WHERE id = $1 AND user_id = $2 AND status <> 'Anulada' RETURNING *`,
+    [id, uid, number, cufe.toLowerCase(), date],
   );
   if (!row) throw new InvoiceError('La factura no existe o ya está anulada.');
   return row;
