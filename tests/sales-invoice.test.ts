@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, amountInWords, cleanConfig, cleanItems, cleanPrefix, formatInvoiceNumber, invoiceProblem, invoiceTotals, numberToWords,
+  addDays, amountInWords, paidAmount, cleanConfig, cleanItems, cleanPrefix, formatInvoiceNumber, invoiceProblem, invoiceTotals, numberToWords,
 } from '../src/lib/sales-invoice';
 
 const item = (qty: number, price: number) => ({ id: 'a', name: 'Caja', desc: '', kind: 'Producto' as const, qty, price, quote_id: null });
 
 describe('numeración', () => {
-  it('arma el número con prefijo y cuatro dígitos', () => {
-    expect(formatInvoiceNumber('FV', 7)).toBe('FV-0007');
+  it('pega el prefijo al número, como A25', () => {
+    expect(formatInvoiceNumber('A', 26)).toBe('A26');
     expect(formatInvoiceNumber('', 12345)).toBe('12345');
-    expect(formatInvoiceNumber('fe-1', 3)).toBe('FE1-0003');
+    expect(formatInvoiceNumber('fe-1', 3)).toBe('FE13');
   });
   it('limpia el prefijo', () => {
     expect(cleanPrefix(' mo-rán ta123 ')).toBe('MORNTA');
@@ -44,6 +44,13 @@ describe('validaciones', () => {
     expect(invoiceProblem({ customer: { ...customer, doc: '' }, items: [item(1, 1)], seller: { name: 'M', doc: '1' } })).toMatch(/cédula del cliente/);
     expect(invoiceProblem({ customer, items: [], seller: { name: 'M', doc: '1' } })).toMatch(/al menos/);
     expect(invoiceProblem({ customer, items: [item(1, 1)], seller: { name: 'M', doc: '1' } })).toBeNull();
+  });
+  it('lo pagado queda entre 0 y el total', () => {
+    expect(paidAmount(undefined, 11200, 'Contado')).toBe(11200);
+    expect(paidAmount('', 11200, 'Crédito')).toBe(0);
+    expect(paidAmount(5000, 11200, 'Crédito')).toBe(5000);
+    expect(paidAmount(99999, 11200, 'Crédito')).toBe(11200);
+    expect(paidAmount(-3, 11200, 'Contado')).toBe(0);
   });
   it('suma días a una fecha', () => {
     expect(addDays('2026-11-30', 30)).toBe('2026-12-30');

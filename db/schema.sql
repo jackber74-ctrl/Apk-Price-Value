@@ -276,7 +276,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_next INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_regime TEXT NOT NULL DEFAULT 'no_responsable';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_iva_rate NUMERIC NOT NULL DEFAULT 19;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_resolution TEXT NOT NULL DEFAULT '';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_footer TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_footer TEXT NOT NULL DEFAULT 'Gracias por su preferencia.';
 -- Una factura emitida no se edita ni se borra (solo se marca pagada o se anula), para no dejar huecos en el consecutivo.
 -- Los datos del vendedor y del comprador se copian al emitir, para que la factura no cambie si luego se editan.
 CREATE TABLE IF NOT EXISTS sales_invoices (
@@ -300,10 +300,12 @@ CREATE TABLE IF NOT EXISTS sales_invoices (
   discount      NUMERIC NOT NULL DEFAULT 0,
   iva           NUMERIC NOT NULL DEFAULT 0,
   total         NUMERIC NOT NULL DEFAULT 0,
+  paid          NUMERIC NOT NULL DEFAULT 0,
   notes         TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'Emitida', -- Emitida | Pagada | Anulada
   void_reason   TEXT NOT NULL DEFAULT '',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (user_id, prefix, seq)
 );
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);

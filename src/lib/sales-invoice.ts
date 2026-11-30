@@ -46,6 +46,7 @@ export type SalesInvoice = {
   discount: number;
   iva: number;
   total: number;
+  paid: number;
   notes: string;
   status: InvoiceStatus;
   void_reason: string;
@@ -58,11 +59,9 @@ const n = (v: unknown) => {
 };
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 
-/** FV + 7 -> "FV-0007". Sin prefijo -> "0007". */
+/** Prefijo pegado al número, como lo numera la DIAN y como ya numera Moranta: A + 26 -> "A26". */
 export function formatInvoiceNumber(prefix: string, seq: number) {
-  const p = cleanPrefix(prefix);
-  const s = String(Math.max(1, Math.floor(seq))).padStart(4, '0');
-  return p ? `${p}-${s}` : s;
+  return `${cleanPrefix(prefix)}${Math.max(1, Math.floor(seq))}`;
 }
 
 /** Prefijo en mayúsculas, solo letras y números, máximo 6 (como los de la DIAN). */
@@ -115,6 +114,12 @@ export function invoiceTotals(items: EstimateItem[], discountPct: number, ivaPct
   const discount = round(t.discount);
   const ivaValue = round(t.iva);
   return { subtotal, discount, base: subtotal - discount, iva: ivaValue, total: subtotal - discount + ivaValue, iva_pct: iva };
+}
+
+/** Lo pagado nunca es negativo ni mayor que el total. Sin valor: de contado se paga todo, a crédito nada. */
+export function paidAmount(v: unknown, total: number, form: string) {
+  if (v === '' || v == null) return form === 'Contado' ? total : 0;
+  return Math.min(Math.max(Math.round(n(v)), 0), total);
 }
 
 /** Fecha AAAA-MM-DD más N días. */

@@ -9,13 +9,16 @@ import type { EstimateItem } from '@/lib/estimate';
 import type { DocProfile } from '@/components/EstimateDoc';
 import SalesInvoiceDoc from '@/components/SalesInvoiceDoc';
 import {
-  PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, formatInvoiceNumber, invoiceProblem, invoiceTotals,
+  PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, formatInvoiceNumber, invoiceProblem, invoiceTotals,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type Regime, type SalesInvoice,
 } from '@/lib/sales-invoice';
 
 type Customer = InvoiceParty & { id: number };
 type Calc = { id: number; name: string; price: number; data: { kind?: 'Producto' | 'Servicio' } };
-type Estimate = { id: number; customer_id: number | null; number: string; items: EstimateItem[]; discount_pct: number; iva_pct: number; notes: string };
+type Estimate = {
+  id: number; customer_id: number | null; number: string; title: string; status: string; items: EstimateItem[];
+  discount_pct: number; iva_pct: number; notes: string; total: number;
+};
 type Draft = {
   estimate_id: number | null;
   customer_id: number | null;
@@ -28,6 +31,7 @@ type Draft = {
   discount_pct: number;
   iva_pct: number;
   notes: string;
+  paid: string; // vacío = automático (de contado se paga todo)
 };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -59,6 +63,8 @@ function Facturacion() {
   const [cfgEdit, setCfgEdit] = useState<InvoiceConfig | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [calcs, setCalcs] = useState<Calc[]>([]);
+  const [estimates, setEstimates] = useState<Estimate[]>([]);
+  const [showAllEst, setShowAllEst] = useState(false);
   const [profile, setProfile] = useState<DocProfile | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -68,7 +74,7 @@ function Facturacion() {
 
   const newDraft = (cfg: InvoiceConfig, p: Partial<Draft> = {}): Draft => ({
     estimate_id: null, customer_id: null, customer: blankParty(), issue_date: today(), payment_form: 'Contado', credit_days: 30,
-    payment_means: 'Efectivo', items: [blankItem()], discount_pct: 0, iva_pct: cfg.regime === 'responsable' ? cfg.iva_rate : 0, notes: '', ...p,
+    payment_means: 'Efectivo', items: [blankItem()], discount_pct: 0, paid: '', iva_pct: cfg.regime === 'responsable' ? cfg.iva_rate : 0, notes: '', ...p,
   });
 
   useEffect(() => {
@@ -77,8 +83,10 @@ function Facturacion() {
       list<Customer>('customers'),
       list<Calc>('quotes'),
       api<{ profile: DocProfile }>('/api/account/profile').catch(() => null),
+      list<Estimate>('estimates').catch(() => [] as Estimate[]),
     ])
-      .then(async ([inv, c, q, pr]) => {
+      .then(([inv, c, q, pr, est]) => {
+        setEstimates(est);
         setInvoices(inv.rows);
         setConfig(inv.config);
         setCustomers(c);
@@ -87,16 +95,8 @@ function Facturacion() {
         const fromEstimate = Number(params.get('cotizacion'));
         const open = Number(params.get('id'));
         if (fromEstimate) {
-          const e = (await list<Estimate>('estimates')).find((x) => x.id === fromEstimate);
-          if (e) {
-            const cust = c.find((x) => x.id === e.customer_id);
-            setDraft(newDraft(inv.config, {
-              estimate_id: e.id, customer_id: cust?.id ?? null, customer: fromCustomer(cust),
-              items: e.items.map((i) => ({ ...i, id: uid() })), discount_pct: Number(e.discount_pct) || 0, notes: e.notes,
-              iva_pct: inv.config.regime === 'responsable' ? Number(e.iva_pct) || inv.config.iva_rate : 0,
-            }));
-            setMsg(`Se cargó la cotización ${e.number}. Revisa los datos del cliente y pulsa «Emitir factura».`);
-          }
+          const e = est.find((x) => x.id === fromEstimate);
+          if (e) loadEstimate(e, inv.config, c);
         } else if (open && inv.rows.some((x) => x.id === open)) {
           setOpenId(open);
         }
@@ -126,6 +126,22 @@ function Facturacion() {
     setOpenId(null);
     router.replace('/app/facturacion');
   };
+
+  /** Trae una cotización guardada a una factura nueva. Todo queda editable antes de emitir. */
+  function loadEstimate(e: Estimate, cfg = config, custs = customers) {
+    if (!cfg) return;
+    const cust = custs.find((x) => x.id === e.customer_id);
+    setOpenId(null);
+    setDraft((d) => newDraft(cfg, {
+      ...(d ? { issue_date: d.issue_date, payment_form: d.payment_form, credit_days: d.credit_days, payment_means: d.payment_means } : {}),
+      estimate_id: e.id, customer_id: cust?.id ?? null, customer: fromCustomer(cust),
+      items: e.items.map((i) => ({ ...i, id: uid() })), discount_pct: Number(e.discount_pct) || 0, notes: e.notes,
+      iva_pct: cfg.regime === 'responsable' ? Number(e.iva_pct) || cfg.iva_rate : 0,
+    }));
+    setMsg(`Se cargó la cotización ${e.number}${e.title ? ` (${e.title})` : ''}. Puedes cambiar lo que quieras aquí; la cotización original no se modifica. Luego pulsa «Emitir factura».`);
+  }
+  const invoicedBy = (estimateId: number) => invoices.find((i) => i.estimate_id === estimateId && i.status !== 'Anulada');
+  const customerName = (id: number | null) => customers.find((c) => c.id === id)?.name ?? 'Sin cliente';
 
   function addFromCalc(idStr: string) {
     const c = calcs.find((x) => x.id === Number(idStr));
@@ -190,6 +206,19 @@ function Facturacion() {
     }
   }
 
+  async function registerPayment(inv: SalesInvoice) {
+    const balance = Number(inv.total) - Number(inv.paid);
+    const v = window.prompt(`Valor del abono a la factura ${inv.number} (saldo ${money(balance)}):`, String(balance))?.replace(/[^\d]/g, '');
+    if (!v) return;
+    try {
+      const { row } = await api<{ row: SalesInvoice }>(`/api/facturas/${inv.id}`, { method: 'PATCH', body: { paid: Number(inv.paid) + Number(v) } });
+      setInvoices((p) => p.map((x) => (x.id === row.id ? row : x)));
+      setMsg(row.status === 'Pagada' ? `Factura ${row.number} pagada por completo.` : `Abono registrado. Saldo: ${money(Number(row.total) - Number(row.paid))}.`);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
   function duplicate(inv: SalesInvoice) {
     if (!config) return;
     setOpenId(null);
@@ -203,10 +232,10 @@ function Facturacion() {
   function exportCsv() {
     downloadCsv(
       'facturas.csv',
-      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Estado', 'Motivo anulación'],
+      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Pagado', 'Saldo', 'Estado', 'Motivo anulación'],
       invoices.map((i) => [
         i.number, String(i.issue_date).slice(0, 10), String(i.due_date).slice(0, 10), i.customer.name, i.customer.doc, i.payment_form,
-        i.subtotal, i.discount, i.iva, i.total, i.status, i.void_reason,
+        i.subtotal, i.discount, i.iva, i.total, i.paid, Number(i.total) - Number(i.paid), i.status, i.void_reason,
       ]),
     );
   }
@@ -226,6 +255,7 @@ function Facturacion() {
         {msg && <div className="alert no-print">{msg}</div>}
         <div className="row no-print" style={{ marginBottom: 4 }}>
           <button type="button" onClick={() => printAs(`Factura ${opened.number}`)}>Imprimir / PDF</button>
+          {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => registerPayment(opened)}>Registrar abono</button>}
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Pagada')}>Marcar pagada</button>}
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
           <button type="button" className="ghost" onClick={() => duplicate(opened)}>Duplicar</button>
@@ -243,6 +273,7 @@ function Facturacion() {
   if (draft && totals) {
     const preview = {
       ...draft, ...totals, iva_pct: totals.iva_pct, seller, number: formatInvoiceNumber(config.prefix, config.next),
+      paid: paidAmount(draft.paid, totals.total, draft.payment_form),
       due_date: draft.payment_form === 'Crédito' ? addDays(draft.issue_date, draft.credit_days) : draft.issue_date,
     };
     return (
@@ -260,6 +291,19 @@ function Facturacion() {
 
         <section className="card no-print">
           <h2>Cliente</h2>
+          {estimates.length > 0 && (
+            <div className="field">
+              <label htmlFor="fromEst">Llenar desde una cotización guardada</label>
+              <select id="fromEst" value={draft.estimate_id ?? ''} onChange={(e) => { const x = estimates.find((q) => q.id === Number(e.target.value)); if (x) loadEstimate(x); }}>
+                <option value="">— Elegir cotización —</option>
+                {estimates.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.number}{q.title ? ` · ${q.title}` : ''} · {customerName(q.customer_id)} · {money(Number(q.total))}{invoicedBy(q.id) ? ` (ya facturada: ${invoicedBy(q.id)!.number})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="row">
             <div className="field">
               <label htmlFor="cust">Elegir de mis clientes</label>
@@ -304,6 +348,10 @@ function Facturacion() {
             {draft.payment_form === 'Crédito' && (
               <div className="field"><label htmlFor="cdays">Plazo (días)</label><input id="cdays" inputMode="numeric" value={draft.credit_days} onChange={(e) => patch({ credit_days: num(e.target.value) })} /></div>
             )}
+            <div className="field">
+              <label htmlFor="paid">Pagado hasta hoy</label>
+              <input id="paid" inputMode="numeric" value={draft.paid} placeholder={draft.payment_form === 'Contado' ? 'Todo (de contado)' : '0'} onChange={(e) => patch({ paid: e.target.value.replace(/[^\d]/g, '') })} />
+            </div>
             <div className="field">
               <label htmlFor="pm">Medio de pago</label>
               <select id="pm" value={draft.payment_means} onChange={(e) => patch({ payment_means: e.target.value })}>
@@ -380,7 +428,7 @@ function Facturacion() {
   }
 
   // ---------- Lista ----------
-  const pending = invoices.filter((i) => i.status === 'Emitida').reduce((a, i) => a + Number(i.total), 0);
+  const pending = invoices.filter((i) => i.status === 'Emitida').reduce((a, i) => a + Number(i.total) - Number(i.paid), 0);
   return (
     <>
       <div className="page-head">
@@ -400,7 +448,7 @@ function Facturacion() {
         <section className="card">
           <h2>Configurar facturación</h2>
           <div className="row">
-            <div className="field"><label htmlFor="pre">Prefijo</label><input id="pre" value={cfgEdit.prefix} maxLength={6} onChange={(e) => setCfgEdit({ ...cfgEdit, prefix: e.target.value.toUpperCase() })} /></div>
+            <div className="field"><label htmlFor="pre">Prefijo</label><input id="pre" value={cfgEdit.prefix} maxLength={6} placeholder="Ej.: A" onChange={(e) => setCfgEdit({ ...cfgEdit, prefix: e.target.value.toUpperCase() })} /></div>
             <div className="field"><label htmlFor="nx">Siguiente número</label><input id="nx" inputMode="numeric" value={cfgEdit.next} onChange={(e) => setCfgEdit({ ...cfgEdit, next: num(e.target.value) })} /></div>
             <div className="field">
               <label htmlFor="reg">Régimen de IVA</label>
@@ -421,6 +469,7 @@ function Facturacion() {
             <textarea id="ft" rows={2} value={cfgEdit.footer} onChange={(e) => setCfgEdit({ ...cfgEdit, footer: e.target.value })} placeholder="Cuenta para pagos, garantía, políticas de cambio…" />
           </div>
           <p className="muted small">
+            Si ya venías numerando a mano (por ejemplo, tu última fue la A25), pon prefijo «A» y siguiente número 26 para seguir la misma serie.
             El logo, el nombre, el NIT y los datos de contacto salen de <Link href="/app/cuenta">Mi cuenta</Link>. Si estás obligado a facturar
             electrónicamente ante la DIAN, esta factura no la reemplaza: úsala si no estás obligado o como respaldo.
           </p>
@@ -430,6 +479,32 @@ function Facturacion() {
           </div>
         </section>
       )}
+
+      <section className="card">
+        <h2>Facturar una cotización guardada</h2>
+        {estimates.length === 0 ? (
+          <p className="muted small">
+            Guarda tus cotizaciones en el <Link href="/app/cotizador">Cotizador</Link> y aparecerán aquí para convertirlas en factura con un clic.
+          </p>
+        ) : (
+          <p className="muted small">Elige una: se abre como factura nueva con el cliente y los productos ya llenos, y puedes editarla antes de emitir.</p>
+        )}
+        {estimates.slice(0, showAllEst ? undefined : 8).map((q) => {
+          const done = invoicedBy(q.id);
+          return (
+            <div className="check-row" key={q.id} style={{ flexWrap: 'wrap' }}>
+              <span className="grow" style={{ minWidth: 180 }}>
+                <strong>{q.number}</strong> {q.title && `· ${q.title} `}<span className="muted small">· {customerName(q.customer_id)}</span>
+              </span>
+              {done ? <span className="badge">Facturada {done.number}</span> : <span className={`badge ${q.status === 'Aprobada' ? '' : 'warn'}`}>{q.status}</span>}
+              <span className="num">{money(Number(q.total))}</span>
+              <Link href={`/app/cotizador?id=${q.id}`} className="btn ghost">Editar</Link>
+              <button type="button" className="shrink" onClick={() => loadEstimate(q)}>Facturar</button>
+            </div>
+          );
+        })}
+        {estimates.length > 8 && !showAllEst && <button type="button" className="ghost" style={{ marginTop: 8 }} onClick={() => setShowAllEst(true)}>Ver todas ({estimates.length})</button>}
+      </section>
 
       <section className="card">
         <h2>Mis facturas</h2>

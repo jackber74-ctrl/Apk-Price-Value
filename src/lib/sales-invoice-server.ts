@@ -1,6 +1,6 @@
 import { pool, query } from './db';
 import {
-  INVOICE_STATUSES, PAYMENT_FORMS, PAYMENT_MEANS, addDays, cleanConfig, cleanItems, formatInvoiceNumber, invoiceProblem, invoiceTotals, isDate,
+  INVOICE_STATUSES, PAYMENT_FORMS, PAYMENT_MEANS, addDays, cleanConfig, cleanItems, formatInvoiceNumber, invoiceProblem, invoiceTotals, isDate, paidAmount,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type SalesInvoice,
 } from './sales-invoice';
 
@@ -81,17 +81,18 @@ export async function issueInvoice(uid: number, b: Record<string, unknown>): Pro
     } = await client.query('SELECT COALESCE(MAX(seq), 0)::int AS max FROM sales_invoices WHERE user_id = $1 AND prefix = $2', [uid, cfg.prefix]);
     const seq = Math.max(cfg.next, m.max + 1);
     const t = invoiceTotals(items, Number(b.discount_pct), b.iva_pct == null ? cfg.iva_rate : Number(b.iva_pct), cfg.regime);
+    const paid = paidAmount(b.paid, t.total, form);
 
     const {
       rows: [row],
     } = await client.query(
       `INSERT INTO sales_invoices (user_id, estimate_id, customer_id, customer, seller, prefix, seq, number, issue_date, due_date,
-         payment_form, payment_means, items, discount_pct, iva_pct, subtotal, discount, iva, total, notes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+         payment_form, payment_means, items, discount_pct, iva_pct, subtotal, discount, iva, total, notes, paid, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22) RETURNING *`,
       [
         uid, estimateId, customerId, JSON.stringify(customer), JSON.stringify(seller), cfg.prefix, seq, formatInvoiceNumber(cfg.prefix, seq), issue, due,
         form, means, JSON.stringify(items), Math.min(Math.max(Number(b.discount_pct) || 0, 0), 100), t.iva_pct, t.subtotal, t.discount, t.iva, t.total,
-        text(b.notes, 2000),
+        text(b.notes, 2000), paid, paid >= t.total ? 'Pagada' : 'Emitida',
       ],
     );
     await client.query('UPDATE users SET inv_next = $2 WHERE id = $1', [uid, seq + 1]);
@@ -105,14 +106,29 @@ export async function issueInvoice(uid: number, b: Record<string, unknown>): Pro
   }
 }
 
-/** Solo cambia el estado: pagada, pendiente (Emitida) o anulada. Una factura anulada ya no cambia. */
+/**
+ * Solo cambia el pago o el estado: registrar lo pagado (abonos), marcar pagada o pendiente, o anular.
+ * El contenido de la factura no se toca y una factura anulada ya no cambia.
+ */
 export async function setInvoiceStatus(uid: number, id: number, b: Record<string, unknown>) {
+  if (b.paid !== undefined && b.status === undefined) {
+    const [cur] = await query<{ total: number }>(`SELECT total FROM sales_invoices WHERE id = $1 AND user_id = $2 AND status <> 'Anulada'`, [id, uid]);
+    if (!cur) throw new InvoiceError('La factura no existe o ya está anulada.');
+    const paid = paidAmount(b.paid, Number(cur.total), 'Crédito');
+    const [row] = await query<SalesInvoice>(
+      `UPDATE sales_invoices SET paid = $3, status = CASE WHEN $3 >= total THEN 'Pagada' ELSE 'Emitida' END
+       WHERE id = $1 AND user_id = $2 AND status <> 'Anulada' RETURNING *`,
+      [id, uid, paid],
+    );
+    return row;
+  }
   const status = String(b.status ?? '');
   if (!INVOICE_STATUSES.includes(status as never)) throw new InvoiceError('Estado no válido.');
   const reason = text(b.void_reason, 300);
   if (status === 'Anulada' && !reason) throw new InvoiceError('Escribe el motivo de la anulación.');
   const [row] = await query<SalesInvoice>(
-    `UPDATE sales_invoices SET status = $3, void_reason = CASE WHEN $3 = 'Anulada' THEN $4 ELSE void_reason END
+    `UPDATE sales_invoices SET status = $3, void_reason = CASE WHEN $3 = 'Anulada' THEN $4 ELSE void_reason END,
+       paid = CASE WHEN $3 = 'Pagada' THEN total WHEN $3 = 'Emitida' THEN 0 ELSE paid END
      WHERE id = $1 AND user_id = $2 AND status <> 'Anulada' RETURNING *`,
     [id, uid, status, reason],
   );
