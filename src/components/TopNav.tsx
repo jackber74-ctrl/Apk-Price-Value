@@ -11,6 +11,7 @@ const LINKS: { href: string; label: string; feature?: Feature }[] = [
   { href: '/app/facturacion', label: 'Facturación', feature: 'save' },
   { href: '/app/buscador', label: 'Buscar proveedores', feature: 'search' },
   { href: '/app/avanzado', label: 'Avanzado', feature: 'advanced' },
+  { href: '/app/contabilidad', label: 'Contabilidad', feature: 'advanced' },
   { href: '/planes', label: 'Planes' },
   { href: '/app/cuenta', label: 'Mi cuenta' },
 ];

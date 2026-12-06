@@ -116,6 +116,20 @@ export const RESOURCES: Record<string, Resource> = {
     refs: { customer_id: 'customers' },
     order: 'created_at DESC',
   },
+  acc_thirds: {
+    table: 'acc_thirds',
+    feature: 'advanced',
+    cols: { doc_type: 'text', doc: 'text', name: 'text', kind: 'text', email: 'text', phone: 'text', address: 'text', city: 'text' },
+    required: ['name'],
+    order: 'name',
+  },
+  acc_cost_centers: {
+    table: 'acc_cost_centers',
+    feature: 'advanced',
+    cols: { code: 'text', name: 'text' },
+    required: ['name'],
+    order: 'code, name',
+  },
 };
 
 /** Convierte el cuerpo recibido en valores seguros según el tipo de cada columna. */

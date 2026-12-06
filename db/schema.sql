@@ -309,3 +309,75 @@ CREATE TABLE IF NOT EXISTS sales_invoices (
 );
 ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
+
+-- ---------- Contabilidad (partida doble, PUC colombiano) ----------
+-- Plan de cuentas de cada persona. Se llena con el PUC base la primera vez y luego es editable.
+-- nature: D (débito) o C (crédito). Solo las cuentas auxiliares (postable) reciben movimientos.
+CREATE TABLE IF NOT EXISTS acc_accounts (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code          TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  nature        TEXT NOT NULL DEFAULT 'D',
+  postable      BOOLEAN NOT NULL DEFAULT false,
+  needs_third   BOOLEAN NOT NULL DEFAULT false,
+  active        BOOLEAN NOT NULL DEFAULT true,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, code)
+);
+-- Terceros: clientes, proveedores, empleados, entidades.
+CREATE TABLE IF NOT EXISTS acc_thirds (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type   TEXT NOT NULL DEFAULT 'CC',
+  doc        TEXT NOT NULL DEFAULT '',
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'Cliente',
+  email      TEXT NOT NULL DEFAULT '',
+  phone      TEXT NOT NULL DEFAULT '',
+  address    TEXT NOT NULL DEFAULT '',
+  city       TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_thirds_user ON acc_thirds(user_id);
+CREATE TABLE IF NOT EXISTS acc_cost_centers (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code       TEXT NOT NULL DEFAULT '',
+  name       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_cc_user ON acc_cost_centers(user_id);
+-- Comprobantes contables. Numeración propia por tipo (CC1, CE1, FV1...).
+-- source/source_ref: de dónde salió (manual, factura, pago, importado) para no contabilizar dos veces lo mismo.
+CREATE TABLE IF NOT EXISTS acc_entries (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL DEFAULT 'CC',
+  seq         INTEGER NOT NULL,
+  entry_date  DATE NOT NULL DEFAULT CURRENT_DATE,
+  description TEXT NOT NULL DEFAULT '',
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  source      TEXT NOT NULL DEFAULT 'manual',
+  source_ref  TEXT,
+  total       NUMERIC NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'Contabilizado', -- Contabilizado | Anulado
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, type, seq)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_entries_source ON acc_entries(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_acc_entries_date ON acc_entries(user_id, entry_date);
+CREATE TABLE IF NOT EXISTS acc_lines (
+  id             SERIAL PRIMARY KEY,
+  entry_id       INTEGER NOT NULL REFERENCES acc_entries(id) ON DELETE CASCADE,
+  account_code   TEXT NOT NULL,
+  third_id       INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  cost_center_id INTEGER REFERENCES acc_cost_centers(id) ON DELETE SET NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  debit          NUMERIC NOT NULL DEFAULT 0,
+  credit         NUMERIC NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_acc_lines_entry ON acc_lines(entry_id);
+CREATE INDEX IF NOT EXISTS idx_acc_lines_account ON acc_lines(account_code);
+-- Cuentas que usa la contabilización automática de facturas (JSON editable en Contabilidad > Automatización).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS acc_settings JSONB NOT NULL DEFAULT '{}';
