@@ -2,6 +2,7 @@
 import { query } from '../db';
 import { CLASS_NAMES, balanceOf, balanceSheet, cashFlow, defaultNature, incomeStatement, round2, trialBalance, type Account, type Nature } from './core';
 import { REPORTS } from './report-list';
+import { AGING_LABELS, agingBucket, type AgingBucket } from './tax';
 import { cashEntries, journal, movements, thirdBalances } from './server';
 
 export type ReportCol = { key: string; label: string; money?: boolean };
@@ -179,6 +180,38 @@ export async function buildReport(uid: number, id: string, p: ReportParams): Pro
         { cells: { doc: '', name: 'Total', debit: null, credit: null, balance: total }, strong: true },
       ],
       notes,
+    };
+  }
+  if (id === 'cartera_edades' || id === 'cxp_edades') {
+    const docs = id === 'cartera_edades'
+      ? await query<{ number: string; name: string; doc: string; issue: string; due: string; total: number; paid: number }>(
+        `SELECT number, customer->>'name' AS name, customer->>'doc' AS doc, issue_date AS issue, due_date AS due, total::float AS total, paid::float AS paid
+         FROM sales_invoices WHERE user_id = $1 AND status <> 'Anulada' AND total > paid AND issue_date <= $2 ORDER BY due_date`, [uid, p.to])
+      : await query<{ number: string; name: string; doc: string; issue: string; due: string; total: number; paid: number }>(
+        `SELECT COALESCE(NULLIF(p.number, ''), 'Compra ' || p.id) AS number, t.name, t.doc, p.doc_date AS issue, p.due_date AS due, p.total::float AS total, p.paid::float AS paid
+         FROM acc_purchases p LEFT JOIN acc_thirds t ON t.id = p.third_id
+         WHERE p.user_id = $1 AND p.status <> 'Anulada' AND p.total > p.paid AND p.doc_date <= $2 ORDER BY p.due_date`, [uid, p.to]);
+    const keys = Object.keys(AGING_LABELS) as AgingBucket[];
+    const totals = Object.fromEntries(keys.map((k) => [k, 0])) as Record<AgingBucket, number>;
+    const rows: ReportRow[] = docs.map((d) => {
+      const pending = round2(d.total - d.paid);
+      const a = agingBucket(d.due, p.to);
+      totals[a.bucket] += pending;
+      return { cells: { number: d.number, name: d.name ?? '', doc: d.doc ?? '', issue: fmtDate(d.issue), due: fmtDate(d.due), days: a.days, ...Object.fromEntries(keys.map((k) => [k, k === a.bucket ? pending : null])) } };
+    });
+    const grand = round2(keys.reduce((a, k) => a + totals[k], 0));
+    rows.push({ cells: { number: '', name: 'Totales', doc: '', issue: '', due: '', days: null, ...Object.fromEntries(keys.map((k) => [k, round2(totals[k])])) }, strong: true });
+    const overdue = round2(grand - totals.por_vencer);
+    notes.push(`Total pendiente: ${grand.toLocaleString('es-CO')} · vencido: ${overdue.toLocaleString('es-CO')}.`);
+    return {
+      ...base,
+      period: `A ${fmtDate(p.to)}`,
+      columns: [
+        { key: 'number', label: 'Documento' }, { key: 'name', label: id === 'cartera_edades' ? 'Cliente' : 'Proveedor' }, { key: 'doc', label: 'NIT / CC' },
+        { key: 'issue', label: 'Fecha' }, { key: 'due', label: 'Vence' }, { key: 'days', label: 'Días vencida' },
+        ...keys.map((k) => ({ key: k, label: AGING_LABELS[k], money: true })),
+      ],
+      rows, notes,
     };
   }
   throw new Error('Informe no válido.');

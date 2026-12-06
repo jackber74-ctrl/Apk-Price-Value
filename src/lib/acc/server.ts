@@ -2,7 +2,7 @@
 import type { PoolClient } from 'pg';
 import { pool, query } from '../db';
 import {
-  DEFAULT_SETTINGS, ENTRY_TYPES, todayCO, accountProblem, cleanAccount, cleanLines, cleanSettings, entryProblem, invoiceLines, paymentLines, pucBase, reverseLines, round2, sumLines,
+  AUTO_SOURCES, DEFAULT_SETTINGS, ENTRY_TYPES, todayCO, accountProblem, cleanAccount, cleanLines, cleanSettings, entryProblem, invoiceLines, paymentLines, pucBase, reverseLines, round2, sumLines,
   type Account, type AccSettings, type LineInput, type Movement,
 } from './core';
 import type { EntryImport, ThirdImport } from './io';
@@ -42,7 +42,7 @@ export const listAccounts = (uid: number) =>
     [uid],
   );
 
-async function accountMap(uid: number) {
+export async function accountMap(uid: number) {
   const rows = await query<Account>('SELECT code, name, nature, postable, needs_third, active FROM acc_accounts WHERE user_id = $1', [uid]);
   return new Map(rows.map((a) => [a.code, a]));
 }
@@ -125,7 +125,7 @@ export async function getEntry(uid: number, id: number): Promise<EntryDetail | n
 }
 
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
-const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.isNaN(Date.parse(String(v)));
+export const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) && !Number.isNaN(Date.parse(String(v)));
 
 /** Revisa que terceros y centros de costo sean de la misma persona. */
 async function checkOwned(uid: number, lines: LineInput[], thirdId: number | null) {
@@ -156,7 +156,7 @@ export function cleanEntryInput(b: Record<string, unknown>, allowAuto = false): 
   };
 }
 
-async function insertEntry(client: PoolClient, uid: number, e: EntryInput) {
+export async function insertEntry(client: PoolClient, uid: number, e: EntryInput) {
   await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]); // un consecutivo a la vez
   const { rows: [m] } = await client.query('SELECT COALESCE(MAX(seq), 0)::int AS max FROM acc_entries WHERE user_id = $1 AND type = $2', [uid, e.type]);
   const total = sumLines(e.lines).debit;
@@ -179,7 +179,7 @@ async function insertLines(client: PoolClient, entryId: number, lines: LineInput
   await client.query(`INSERT INTO acc_lines (entry_id, account_code, third_id, cost_center_id, description, debit, credit) VALUES ${values.join(', ')}`, params);
 }
 
-async function tx<T>(fn: (c: PoolClient) => Promise<T>) {
+export async function tx<T>(fn: (c: PoolClient) => Promise<T>) {
   const client = await pool().connect();
   try {
     await client.query('BEGIN');
@@ -206,7 +206,7 @@ export async function updateEntry(uid: number, id: number, e: EntryInput) {
   const [cur] = await query<{ source: string; status: string; type: string }>('SELECT source, status, type FROM acc_entries WHERE id = $1 AND user_id = $2', [id, uid]);
   if (!cur) throw new AccError('El comprobante no existe.');
   if (cur.status === 'Anulado') throw new AccError('Un comprobante anulado no se puede editar.');
-  if (['factura', 'pago', 'factura-anulada'].includes(cur.source)) throw new AccError('Este comprobante lo creó la contabilización automática de facturas; corrige la factura.');
+  if (AUTO_SOURCES.includes(cur.source)) throw new AccError('Este comprobante lo creó la app automáticamente; corrígelo desde su origen (factura, compra, banco…).');
   const problem = entryProblem(e.lines, await accountMap(uid));
   if (problem) throw new AccError(problem);
   await checkOwned(uid, e.lines, e.third_id);
@@ -221,7 +221,7 @@ export async function updateEntry(uid: number, id: number, e: EntryInput) {
 
 /** Anular deja el comprobante y su número, pero sin efecto en los informes. */
 export async function voidEntry(uid: number, id: number) {
-  const [row] = await query(`UPDATE acc_entries SET status = 'Anulado' WHERE id = $1 AND user_id = $2 AND source NOT IN ('factura', 'pago', 'factura-anulada') RETURNING id`, [id, uid]);
+  const [row] = await query(`UPDATE acc_entries SET status = 'Anulado' WHERE id = $1 AND user_id = $2 AND NOT (source = ANY($3::text[])) RETURNING id`, [id, uid, AUTO_SOURCES]);
   if (!row) throw new AccError('No se puede anular: no existe o es automático (anula la factura).');
 }
 
@@ -237,7 +237,7 @@ export async function saveSettings(uid: number, body: unknown) {
     const a = accounts.get(code);
     if (!a || !a.postable) throw new AccError(`La cuenta ${code} no existe o no es auxiliar.`);
   }
-  await query('UPDATE users SET acc_settings = $2 WHERE id = $1', [uid, JSON.stringify(s)]);
+  await query('UPDATE users SET acc_settings = acc_settings || $2::jsonb WHERE id = $1', [uid, JSON.stringify(s)]);
   return s;
 }
 
@@ -425,12 +425,12 @@ export async function importThirds(uid: number, rows: ThirdImport[]) {
   for (const r of rows) {
     const [found] = r.doc ? await query<{ id: number }>('SELECT id FROM acc_thirds WHERE user_id = $1 AND doc = $2 LIMIT 1', [uid, r.doc]) : [];
     if (found) {
-      await query(`UPDATE acc_thirds SET doc_type = $3, name = $4, kind = $5, email = $6, phone = $7, address = $8, city = $9 WHERE id = $1 AND user_id = $2`,
-        [found.id, uid, r.doc_type, r.name, r.kind, r.email, r.phone, r.address, r.city]);
+      await query(`UPDATE acc_thirds SET doc_type = $3, name = $4, kind = $5, email = $6, phone = $7, address = $8, city = $9, person_type = $10 WHERE id = $1 AND user_id = $2`,
+        [found.id, uid, r.doc_type, r.name, r.kind, r.email, r.phone, r.address, r.city, r.person_type]);
       updated++;
     } else {
-      await query(`INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address, city) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [uid, r.doc_type, r.doc, r.name, r.kind, r.email, r.phone, r.address, r.city]);
+      await query(`INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address, city, person_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [uid, r.doc_type, r.doc, r.name, r.kind, r.email, r.phone, r.address, r.city, r.person_type]);
       created++;
     }
   }

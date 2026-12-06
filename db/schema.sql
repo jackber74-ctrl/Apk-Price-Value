@@ -381,3 +381,27 @@ CREATE INDEX IF NOT EXISTS idx_acc_lines_entry ON acc_lines(entry_id);
 CREATE INDEX IF NOT EXISTS idx_acc_lines_account ON acc_lines(account_code);
 -- Cuentas que usa la contabilización automática de facturas (JSON editable en Contabilidad > Automatización).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS acc_settings JSONB NOT NULL DEFAULT '{}';
+-- Tipo de persona del tercero (define tarifas de retención): juridica | natural_declarante | natural_no_declarante
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS person_type TEXT NOT NULL DEFAULT 'natural_declarante';
+-- Compras y gastos (cuentas por pagar). total = lo que se le debe al proveedor después de retenciones.
+CREATE TABLE IF NOT EXISTS acc_purchases (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  number      TEXT NOT NULL DEFAULT '',
+  doc_date    DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date    DATE NOT NULL DEFAULT CURRENT_DATE,
+  lines       JSONB NOT NULL DEFAULT '[]',
+  subtotal    NUMERIC NOT NULL DEFAULT 0,
+  iva         NUMERIC NOT NULL DEFAULT 0,
+  retefuente  NUMERIC NOT NULL DEFAULT 0,
+  reteiva     NUMERIC NOT NULL DEFAULT 0,
+  reteica     NUMERIC NOT NULL DEFAULT 0,
+  total       NUMERIC NOT NULL DEFAULT 0,
+  paid        NUMERIC NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'Pendiente', -- Pendiente | Pagada | Anulada
+  entry_id    INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  notes       TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_purchases_user ON acc_purchases(user_id, doc_date);

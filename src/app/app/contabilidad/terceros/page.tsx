@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import CrudTable from '@/components/CrudTable';
 import { list } from '@/lib/client';
+import { PERSON_TYPES } from '@/lib/acc/tax';
 
-type Third = { id: number; doc_type: string; doc: string; name: string; kind: string; email: string; phone: string; address: string; city: string };
+type Third = { id: number; doc_type: string; doc: string; name: string; kind: string; person_type: string; email: string; phone: string; address: string; city: string };
 type Center = { id: number; code: string; name: string };
 const opts = (a: string[]) => a.map((v) => ({ value: v, label: v }));
 
@@ -26,7 +27,7 @@ export default function Terceros() {
         resource="acc_thirds"
         rows={thirds}
         setRows={(u) => setThirds(u)}
-        blank={{ name: 'Nuevo tercero', kind: 'Cliente', doc_type: 'CC' }}
+        blank={{ name: 'Nuevo tercero', kind: 'Cliente', doc_type: 'CC', person_type: 'natural_declarante' }}
         addLabel="+ Agregar tercero"
         csvName="terceros"
         cols={[
@@ -34,6 +35,7 @@ export default function Terceros() {
           { key: 'doc', label: 'Documento', width: 130 },
           { key: 'name', label: 'Nombre o razón social', width: 220 },
           { key: 'kind', label: 'Tipo', type: 'select', options: opts(['Cliente', 'Proveedor', 'Empleado', 'Otro']) },
+          { key: 'person_type', label: 'Persona (retenciones)', type: 'select', options: Object.entries(PERSON_TYPES).map(([value, label]) => ({ value, label })) },
           { key: 'phone', label: 'Teléfono', width: 120 },
           { key: 'email', label: 'Correo', width: 180 },
           { key: 'address', label: 'Dirección', width: 180 },

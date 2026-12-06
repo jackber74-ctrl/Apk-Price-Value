@@ -3,7 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, list } from '@/lib/client';
 import { money } from '@/lib/format';
-import { ENTRY_TYPES, MANUAL_TYPES, round2, type Account } from '@/lib/acc/core';
+import { AUTO_SOURCES, ENTRY_TYPES, MANUAL_TYPES, round2, type Account } from '@/lib/acc/core';
 import { downloadXlsx, printPdf } from '@/lib/acc/download';
 import { parseAmount } from '@/lib/acc/io';
 import type { EntryDetail, EntryRow } from '@/lib/acc/server';
@@ -147,7 +147,7 @@ function Comprobantes() {
     }]);
   }
 
-  const auto = (e: EntryRow) => ['factura', 'pago', 'factura-anulada'].includes(e.source);
+  const auto = (e: EntryRow) => AUTO_SOURCES.includes(e.source);
 
   return (
     <>
@@ -255,7 +255,7 @@ function Comprobantes() {
           </div>
           <h2 style={{ marginBottom: 4 }}>{ENTRY_TYPES[view.type] ?? view.type} {view.number} {view.status === 'Anulado' && <span className="badge bad">Anulado</span>}</h2>
           <p className="muted small">
-            Fecha {view.entry_date}{view.third_name ? ` · Tercero: ${view.third_name}` : ''}{auto(view) ? ' · Creado automáticamente desde Facturación' : ''}
+            Fecha {view.entry_date}{view.third_name ? ` · Tercero: ${view.third_name}` : ''}{auto(view) ? ' · Creado automáticamente por la app' : ''}
           </p>
           {view.description && <p>{view.description}</p>}
           <div className="table-wrap">

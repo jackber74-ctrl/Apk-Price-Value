@@ -119,7 +119,7 @@ export const RESOURCES: Record<string, Resource> = {
   acc_thirds: {
     table: 'acc_thirds',
     feature: 'advanced',
-    cols: { doc_type: 'text', doc: 'text', name: 'text', kind: 'text', email: 'text', phone: 'text', address: 'text', city: 'text' },
+    cols: { doc_type: 'text', doc: 'text', name: 'text', kind: 'text', person_type: 'text', email: 'text', phone: 'text', address: 'text', city: 'text' },
     required: ['name'],
     order: 'name',
   },

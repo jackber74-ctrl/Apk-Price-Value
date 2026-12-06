@@ -8,5 +8,7 @@ export const REPORT_LIST = [
   { id: 'diario', title: 'Libro diario', hint: 'Todos los comprobantes en orden de fecha.' },
   { id: 'auxiliar', title: 'Auxiliar por cuenta', hint: 'Movimientos de una cuenta con saldo acumulado.' },
   { id: 'terceros', title: 'Saldos por tercero', hint: 'Cartera de clientes, proveedores u otra cuenta por tercero.' },
+  { id: 'cartera_edades', title: 'Cartera por edades', hint: 'Facturas de venta pendientes de cobro, por días de vencidas.' },
+  { id: 'cxp_edades', title: 'Cuentas por pagar por edades', hint: 'Compras pendientes de pago, por días de vencidas.' },
 ] as const;
 export const REPORTS: Record<string, { title: string; hint: string }> = Object.fromEntries(REPORT_LIST.map((r) => [r.id, { title: r.title, hint: r.hint }]));

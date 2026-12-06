@@ -21,8 +21,8 @@ const KINDS: Record<Kind, { title: string; hint: string; headers: string[]; exam
   terceros: {
     title: 'Terceros',
     hint: 'Clientes, proveedores y empleados. Si el documento ya existe, se actualizan sus datos.',
-    headers: ['Tipo documento', 'Documento', 'Nombre', 'Tipo', 'Teléfono', 'Correo', 'Dirección', 'Ciudad'],
-    example: [['NIT', '900123456', 'Proveedor de Empaques SAS', 'Proveedor', '3001234567', 'ventas@empaques.co', 'Cra 10 # 20-30', 'Bogotá']],
+    headers: ['Tipo documento', 'Documento', 'Nombre', 'Tipo', 'Persona', 'Teléfono', 'Correo', 'Dirección', 'Ciudad'],
+    example: [['NIT', '900123456', 'Proveedor de Empaques SAS', 'Proveedor', 'Jurídica', '3001234567', 'ventas@empaques.co', 'Cra 10 # 20-30', 'Bogotá']],
   },
   cuentas: {
     title: 'Plan de cuentas',

@@ -200,7 +200,7 @@ export function mapAccounts(table: string[][]): ImportResult<{ code: string; nam
   return { rows, errors };
 }
 
-export type ThirdImport = { doc_type: string; doc: string; name: string; kind: string; email: string; phone: string; address: string; city: string };
+export type ThirdImport = { doc_type: string; doc: string; name: string; kind: string; person_type: string; email: string; phone: string; address: string; city: string };
 export function mapThirds(table: string[][]): ImportResult<ThirdImport> {
   const [head = [], ...body] = table;
   const c = {
@@ -212,6 +212,7 @@ export function mapThirds(table: string[][]): ImportResult<ThirdImport> {
     phone: findCol(head, ['telefono', 'celular', 'movil', 'whatsapp']),
     address: findCol(head, ['direccion']),
     city: findCol(head, ['ciudad', 'municipio']),
+    person: findCol(head, ['persona', 'tipo persona', 'tipo de persona', 'regimen']),
   };
   if (c.name < 0) return { rows: [], errors: ['El archivo debe tener una columna «Nombre» o «Razón social».'] };
   const errors: string[] = [];
@@ -221,7 +222,10 @@ export function mapThirds(table: string[][]): ImportResult<ThirdImport> {
     if (!name) { errors.push(`Fila ${i + 2}: falta el nombre.`); return []; }
     const k = normHeader(get(r, c.kind));
     const kind = k.startsWith('prov') ? 'Proveedor' : k.startsWith('emp') ? 'Empleado' : k.startsWith('otro') || k.startsWith('ent') ? 'Otro' : 'Cliente';
+    const pt = normHeader(get(r, c.person));
+    const person_type = pt.includes('jur') ? 'juridica' : pt.includes('no decl') ? 'natural_no_declarante' : 'natural_declarante';
     return [{
+      person_type,
       doc_type: get(r, c.doc_type).toUpperCase().slice(0, 10) || 'CC', doc: get(r, c.doc).replace(/\s/g, '').slice(0, 40), name: name.slice(0, 200), kind,
       email: get(r, c.email).slice(0, 120), phone: get(r, c.phone).slice(0, 40), address: get(r, c.address).slice(0, 200), city: get(r, c.city).slice(0, 80),
     }];

@@ -61,6 +61,8 @@ function Informes() {
   }
 
   const info = REPORT_LIST.find((r) => r.id === tipo);
+  const atDate = ['general', 'terceros', 'cartera_edades', 'cxp_edades'].includes(tipo);
+  const noThird = ['flujo', 'terceros', 'cartera_edades', 'cxp_edades'].includes(tipo);
   const usesLevel = ['general', 'resultados', 'prueba'].includes(tipo);
   const usesAccount = ['prueba', 'diario', 'auxiliar', 'terceros'].includes(tipo);
   return (
@@ -77,10 +79,10 @@ function Informes() {
       <section className="card no-print">
         <p className="muted small">{info?.hint}</p>
         <div className="row">
-          {tipo !== 'general' && tipo !== 'terceros' && (
+          {!atDate && (
             <div className="field"><label htmlFor="desde">Desde</label><input id="desde" type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></div>
           )}
-          <div className="field"><label htmlFor="hasta">{tipo === 'general' || tipo === 'terceros' ? 'A la fecha' : 'Hasta'}</label><input id="hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></div>
+          <div className="field"><label htmlFor="hasta">{atDate ? 'A la fecha' : 'Hasta'}</label><input id="hasta" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></div>
           {usesLevel && (
             <div className="field">
               <label htmlFor="nivel">Detalle</label>
@@ -96,7 +98,7 @@ function Informes() {
               <input id="cuenta" inputMode="numeric" placeholder={tipo === 'terceros' ? '1305' : tipo === 'auxiliar' ? '11' : 'Todas'} value={cuenta} onChange={(e) => setCuenta(e.target.value.replace(/\D/g, ''))} />
             </div>
           )}
-          {centros.length > 0 && tipo !== 'flujo' && (
+          {centros.length > 0 && !noThird && (
             <div className="field">
               <label htmlFor="centro">Centro de costo</label>
               <select id="centro" value={centro} onChange={(e) => setCentro(e.target.value)}>
@@ -105,7 +107,7 @@ function Informes() {
               </select>
             </div>
           )}
-          {tipo !== 'flujo' && tipo !== 'terceros' && (
+          {!noThird && (
             <div className="field">
               <label htmlFor="tercero">Tercero</label>
               <select id="tercero" value={tercero} onChange={(e) => setTercero(e.target.value)}>

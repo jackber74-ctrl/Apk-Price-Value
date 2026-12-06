@@ -6,10 +6,12 @@ import PlanGate from '@/components/PlanGate';
 const TABS = [
   { href: '/app/contabilidad', label: 'Resumen' },
   { href: '/app/contabilidad/comprobantes', label: 'Comprobantes' },
+  { href: '/app/contabilidad/compras', label: 'Compras y gastos' },
   { href: '/app/contabilidad/informes', label: 'Informes' },
   { href: '/app/contabilidad/cuentas', label: 'Plan de cuentas' },
   { href: '/app/contabilidad/terceros', label: 'Terceros y centros de costo' },
   { href: '/app/contabilidad/importar', label: 'Importar' },
+  { href: '/app/contabilidad/impuestos', label: 'Impuestos' },
   { href: '/app/contabilidad/automatizacion', label: 'Automatización' },
 ];
 
