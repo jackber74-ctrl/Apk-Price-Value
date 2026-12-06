@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { findMatch, keywordOf, lineHash, mapStatement, ruleMatches, similarity, type Rule } from '../src/lib/acc/bank-core';
+
+describe('extractos', () => {
+  it('lee débitos y créditos separados y salta filas de título', () => {
+    const r = mapStatement([
+      ['Bancolombia - Extracto'], [''],
+      ['Fecha', 'Descripción', 'Referencia', 'Débitos', 'Créditos'],
+      ['01/12/2026', 'PAGO PSE CLARO', '991', '89.900', ''],
+      ['02/12/2026', 'TRANSFERENCIA DE ANA PEREZ', '', '', '120.000'],
+      ['SALDO FINAL', '', '', '', ''],
+    ]);
+    expect(r.rows).toEqual([
+      { line_date: '2026-12-01', description: 'PAGO PSE CLARO', reference: '991', amount: -89_900 },
+      { line_date: '2026-12-02', description: 'TRANSFERENCIA DE ANA PEREZ', reference: '', amount: 120_000 },
+    ]);
+  });
+  it('lee una columna de valor con signo', () => {
+    expect(mapStatement([['Fecha', 'Concepto', 'Valor'], ['2026-12-03', 'Comisión', '-5.000']]).rows[0].amount).toBe(-5_000);
+  });
+  it('huellas distintas para movimientos iguales el mismo día', () => {
+    const l = { line_date: '2026-12-01', description: 'x', reference: '', amount: 1 };
+    expect(lineHash('111005', l, 1)).not.toBe(lineHash('111005', l, 2));
+  });
+});
+
+describe('reglas y sugerencias', () => {
+  const rule: Rule = { id: 1, name: 'Claro', match_text: 'claro|movistar', direction: 'salida', min_amount: null, max_amount: null, account_code: '513535', third_id: null, cost_center_id: null, auto: true, active: true };
+  it('coincide por palabra, sin tildes ni mayúsculas, respetando la dirección', () => {
+    expect(ruleMatches(rule, { description: 'PAGO PSE CLARO', amount: -10 })).toBe(true);
+    expect(ruleMatches(rule, { description: 'PAGO PSE CLARO', amount: 10 })).toBe(false);
+    expect(ruleMatches({ ...rule, match_text: 'cafetería' }, { description: 'CAFETERIA LA 80', amount: -1 })).toBe(true);
+    expect(ruleMatches({ ...rule, max_amount: 5 }, { description: 'claro', amount: -10 })).toBe(false);
+  });
+  it('propone una palabra clave útil', () => {
+    expect(keywordOf('PAGO PSE CLARO 123456')).toBe('claro');
+    expect(keywordOf('COMPRA EN RAPPI*RESTAURANTE')).toBe('rappi');
+  });
+  it('parecido entre descripciones', () => {
+    expect(similarity('PAGO ARRIENDO LOCAL DIC', 'PAGO ARRIENDO LOCAL NOV')).toBeGreaterThan(0.6);
+    expect(similarity('NEQUI ANA', 'CLARO')).toBe(0);
+  });
+  it('encuentra en libros el mismo valor con fecha cercana', () => {
+    const cands = [
+      { id: 7, entry_date: '2026-12-05', debit: 120_000, credit: 0, number: 'RC1', description: 'Pago factura A26' },
+      { id: 8, entry_date: '2026-11-01', debit: 120_000, credit: 0, number: 'RC0', description: 'viejo' },
+    ];
+    expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: 120_000 }, cands, new Set())?.id).toBe(7);
+    expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: -120_000 }, cands, new Set())).toBeNull();
+    expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: 120_000 }, cands, new Set([7]))).toBeNull();
+  });
+});

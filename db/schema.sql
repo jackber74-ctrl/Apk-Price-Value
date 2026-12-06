@@ -405,3 +405,38 @@ CREATE TABLE IF NOT EXISTS acc_purchases (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_acc_purchases_user ON acc_purchases(user_id, doc_date);
+-- Bancos: movimientos importados de los extractos y reglas de contabilización automática.
+CREATE TABLE IF NOT EXISTS acc_rules (
+  id             SERIAL PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL DEFAULT '',
+  match_text     TEXT NOT NULL DEFAULT '',          -- palabras separadas por | (basta con que aparezca una)
+  direction      TEXT NOT NULL DEFAULT 'ambas',     -- entrada | salida | ambas
+  min_amount     NUMERIC,
+  max_amount     NUMERIC,
+  account_code   TEXT NOT NULL DEFAULT '',
+  third_id       INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  cost_center_id INTEGER REFERENCES acc_cost_centers(id) ON DELETE SET NULL,
+  auto           BOOLEAN NOT NULL DEFAULT false,    -- contabilizar sin preguntar al importar
+  active         BOOLEAN NOT NULL DEFAULT true,
+  times_used     INTEGER NOT NULL DEFAULT 0,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_rules_user ON acc_rules(user_id);
+CREATE TABLE IF NOT EXISTS acc_bank_lines (
+  id             SERIAL PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_code   TEXT NOT NULL,
+  line_date      DATE NOT NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  reference      TEXT NOT NULL DEFAULT '',
+  amount         NUMERIC NOT NULL,                  -- positivo entra plata, negativo sale
+  status         TEXT NOT NULL DEFAULT 'pendiente', -- pendiente | conciliado | ignorado
+  entry_id       INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  match_line_id  INTEGER REFERENCES acc_lines(id) ON DELETE SET NULL,
+  rule_id        INTEGER REFERENCES acc_rules(id) ON DELETE SET NULL,
+  hash           TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, hash)
+);
+CREATE INDEX IF NOT EXISTS idx_acc_bank_user ON acc_bank_lines(user_id, account_code, line_date);

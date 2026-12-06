@@ -123,6 +123,17 @@ export const RESOURCES: Record<string, Resource> = {
     required: ['name'],
     order: 'name',
   },
+  acc_rules: {
+    table: 'acc_rules',
+    feature: 'advanced',
+    cols: {
+      name: 'text', match_text: 'text', direction: 'text', min_amount: 'numNull', max_amount: 'numNull', account_code: 'text',
+      third_id: 'ref', cost_center_id: 'ref', auto: 'bool', active: 'bool',
+    },
+    required: ['match_text'],
+    refs: { third_id: 'acc_thirds', cost_center_id: 'acc_cost_centers' },
+    order: 'name, id',
+  },
   acc_cost_centers: {
     table: 'acc_cost_centers',
     feature: 'advanced',
