@@ -504,3 +504,34 @@ CREATE TABLE IF NOT EXISTS acc_webhooks (
   last_status TEXT NOT NULL DEFAULT '',
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ---------- Inventario (kárdex con costo promedio ponderado) ----------
+CREATE TABLE IF NOT EXISTS acc_items (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL DEFAULT '',
+  name         TEXT NOT NULL,
+  unit         TEXT NOT NULL DEFAULT 'und',
+  inv_account  TEXT NOT NULL DEFAULT '143505',
+  cost_account TEXT NOT NULL DEFAULT '613595',
+  min_stock    NUMERIC(14,4) NOT NULL DEFAULT 0,
+  active       BOOLEAN NOT NULL DEFAULT true,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_items_name ON acc_items(user_id, lower(name));
+-- Cada entrada (+) o salida (−). total = qty × costo unitario; el saldo y el promedio salen de sumar los movimientos.
+CREATE TABLE IF NOT EXISTS acc_stock_moves (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id     INTEGER NOT NULL REFERENCES acc_items(id) ON DELETE CASCADE,
+  move_date   DATE NOT NULL,
+  qty         NUMERIC(14,4) NOT NULL,
+  unit_cost   NUMERIC(16,4) NOT NULL DEFAULT 0,
+  total       NUMERIC(16,2) NOT NULL DEFAULT 0,
+  source      TEXT NOT NULL DEFAULT 'manual', -- manual | compra | factura | factura-anulada
+  source_ref  TEXT,
+  description TEXT NOT NULL DEFAULT '',
+  entry_id    INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_stock_moves_item ON acc_stock_moves(user_id, item_id, move_date, id);

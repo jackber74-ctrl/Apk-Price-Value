@@ -113,7 +113,7 @@ export function rateFor(c: WhConcept, person: PersonType) {
   return c.rate;
 }
 
-export type PurchaseLine = { account: string; description: string; base: number; iva_pct: number; concept: string };
+export type PurchaseLine = { account: string; description: string; base: number; iva_pct: number; concept: string; item_id?: number | null; qty?: number };
 export type PurchaseCalc = {
   subtotal: number;
   iva: number;

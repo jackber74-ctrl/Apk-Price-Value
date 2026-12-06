@@ -10,10 +10,11 @@ import type { Purchase } from '@/lib/acc/purchases';
 import { PERSON_TYPES, WH_CONCEPTS, agingBucket, purchaseTotals, suggestConcept, type PersonType, type TaxSettings } from '@/lib/acc/tax';
 
 type Third = { id: number; name: string; doc: string; kind: string; person_type: PersonType };
-type Line = { key: string; account: string; description: string; base: string; iva_pct: string; concept: string };
+type Line = { key: string; account: string; description: string; base: string; iva_pct: string; concept: string; item_id: string; qty: string };
+type InvItem = { id: number; name: string; unit: string; inv_account: string; active: boolean };
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const k = () => Math.random().toString(36).slice(2, 9);
-const blankLine = (): Line => ({ key: k(), account: '', description: '', base: '', iva_pct: '0', concept: '' });
+const blankLine = (): Line => ({ key: k(), account: '', description: '', base: '', iva_pct: '0', concept: '', item_id: '', qty: '' });
 const blankForm = () => ({ third_id: '', number: '', doc_date: today(), credit_days: '30', pay_now: false, pay_account: '110505', notes: '', retefuente: false, reteiva: false, reteica: false });
 
 export default function Compras() {
@@ -28,12 +29,14 @@ export default function Compras() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<InvItem[]>([]);
 
   const load = () => api<{ rows: Purchase[] }>('/api/contabilidad/compras').then((d) => setRows(d.rows)).catch((e) => setError(e.message));
   useEffect(() => {
     load();
     list<Third>('acc_thirds').then(setThirds).catch(() => {});
     api<{ rows: Account[] }>('/api/contabilidad/cuentas').then((d) => setAccounts(d.rows)).catch(() => {});
+    api<{ rows: InvItem[] }>('/api/contabilidad/inventario').then((d) => setItems(d.rows.filter((i) => i.active))).catch(() => {});
     api<{ tax: TaxSettings }>('/api/contabilidad/impuestos').then((d) => {
       setTax(d.tax);
       setForm((f) => ({ ...f, retefuente: d.tax.agente_retenedor, reteica: d.tax.agente_retenedor && d.tax.reteica_por_mil > 0 }));
@@ -57,7 +60,7 @@ export default function Compras() {
     try {
       const body = {
         ...form, credit_days: Number(form.credit_days) || 0,
-        lines: lines.map((l) => ({ account: l.account, description: l.description, base: Math.abs(parseAmount(l.base)), iva_pct: parseFloat(l.iva_pct) || 0, concept: l.concept || suggestConcept(l.account) })),
+        lines: lines.map((l) => ({ account: l.account, description: l.description, base: Math.abs(parseAmount(l.base)), iva_pct: parseFloat(l.iva_pct) || 0, concept: l.concept || suggestConcept(l.account), item_id: l.item_id || null, qty: l.item_id ? Math.abs(parseAmount(l.qty)) : 0 })),
       };
       const r = await api<{ id: number; calc: { total: number } }>('/api/contabilidad/compras', { method: 'POST', body });
       setMsg(`Compra registrada. Total a pagar al proveedor: ${money(r.calc.total)}. El comprobante quedó en Comprobantes.`);
@@ -133,7 +136,7 @@ export default function Compras() {
           <datalist id="acc-list">{postable.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</datalist>
           <div className="table-wrap">
             <table className="acc-lines">
-              <thead><tr><th>Cuenta</th><th>Nombre</th><th>Detalle</th><th className="num">Valor antes de IVA</th><th>IVA %</th><th>Retención</th><th /></tr></thead>
+              <thead><tr><th>Cuenta</th><th>Nombre</th><th>Detalle</th><th className="num">Valor antes de IVA</th><th>IVA %</th><th>Retención</th>{items.length > 0 && <th>Producto de inventario</th>}<th /></tr></thead>
               <tbody>
                 {lines.map((l) => (
                   <tr key={l.key}>
@@ -151,6 +154,18 @@ export default function Compras() {
                         {WH_CONCEPTS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                       </select>
                     </td>
+                    {items.length > 0 && (
+                      <td style={{ minWidth: 150 }}>
+                        <select aria-label="Producto de inventario" style={{ width: 150 }} value={l.item_id} onChange={(e) => {
+                          const it = items.find((x) => String(x.id) === e.target.value);
+                          setLine(l.key, it ? { item_id: e.target.value, account: it.inv_account, description: l.description || it.name, concept: '' } : { item_id: '', qty: '' });
+                        }}>
+                          <option value="">—</option>
+                          {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
+                        </select>
+                        {l.item_id && <input aria-label="Cantidad" inputMode="decimal" placeholder="Cantidad" style={{ width: 150, marginTop: 4 }} value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} />}
+                      </td>
+                    )}
                     <td><button type="button" className="danger" aria-label="Quitar" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>✕</button></td>
                   </tr>
                 ))}

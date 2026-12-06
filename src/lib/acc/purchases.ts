@@ -1,6 +1,7 @@
 // Compras y gastos con retenciones, y sus pagos (cuentas por pagar).
 import { query } from '../db';
 import { cleanCode, round2, todayCO, type LineInput } from './core';
+import { itemMap, purchaseMoves, voidPurchaseMoves } from './inventory';
 import { AccError, accountMap, insertEntry, isDate, tx } from './server';
 import { DEFAULT_TAX, PERSON_TYPES, cleanTax, purchaseTotals, suggestConcept, type PersonType, type PurchaseLine, type TaxSettings } from './tax';
 
@@ -48,6 +49,8 @@ export function cleanPurchaseLines(raw: unknown): PurchaseLine[] {
       base: round2(Math.max(num(o.base), 0)),
       iva_pct: Math.min(Math.max(num(o.iva_pct), 0), 100),
       concept: String(o.concept ?? '') || suggestConcept(account),
+      item_id: Number.isFinite(parseInt(String(o.item_id), 10)) ? parseInt(String(o.item_id), 10) : null,
+      qty: Math.max(num(o.qty), 0),
     };
   }).filter((l) => l.account && l.base > 0);
 }
@@ -85,7 +88,18 @@ export async function createPurchase(uid: number, b: PurchaseInput) {
   const lines = cleanPurchaseLines(b.lines);
   if (!lines.length) throw new AccError('Agrega al menos una línea con cuenta y valor.');
   const accounts = await accountMap(uid);
+  const items = lines.some((l) => l.item_id) ? await itemMap(uid) : new Map();
   for (const l of lines) {
+    if (l.item_id) {
+      const it = items.get(l.item_id);
+      if (!it) throw new AccError('Uno de los productos de inventario no existe.');
+      if (!l.qty) throw new AccError(`Escribe la cantidad comprada de ${it.name}.`);
+      if (l.concept === suggestConcept(l.account)) l.concept = suggestConcept(it.inv_account);
+      l.account = it.inv_account; // la mercancía va al inventario
+    } else {
+      l.item_id = null;
+      l.qty = 0;
+    }
     const a = accounts.get(l.account);
     if (!a || !a.postable || !a.active) throw new AccError(`La cuenta ${l.account} no existe o no es auxiliar.`);
   }
@@ -120,6 +134,7 @@ export async function createPurchase(uid: number, b: PurchaseInput) {
     );
     const entryId = await insertEntry(c, uid, { type: 'FC', entry_date: date, description: desc, third_id: third.id, lines: entryLines, source: 'compra', source_ref: String(p.id) });
     await c.query('UPDATE acc_purchases SET entry_id = $2 WHERE id = $1', [p.id, entryId]);
+    await purchaseMoves(c, uid, p.id, date, lines, entryId);
     return { id: p.id as number, entryId, calc };
   });
 }
@@ -166,6 +181,7 @@ export async function voidPurchase(uid: number, id: number) {
   if (p.status === 'Anulada') return;
   await tx(async (c) => {
     await c.query(`UPDATE acc_purchases SET status = 'Anulada' WHERE id = $1 AND user_id = $2`, [id, uid]);
+    await voidPurchaseMoves(c, uid, id);
     await c.query(`UPDATE acc_entries SET status = 'Anulado' WHERE user_id = $1 AND ((source = 'compra' AND source_ref = $2) OR (source = 'pago-compra' AND source_ref LIKE $3))`, [uid, String(id), `${id}:%`]);
   });
 }

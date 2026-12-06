@@ -61,8 +61,8 @@ function Informes() {
   }
 
   const info = REPORT_LIST.find((r) => r.id === tipo);
-  const atDate = ['general', 'terceros', 'cartera_edades', 'cxp_edades'].includes(tipo);
-  const noThird = ['flujo', 'terceros', 'cartera_edades', 'cxp_edades'].includes(tipo);
+  const atDate = ['general', 'terceros', 'cartera_edades', 'cxp_edades', 'inventario'].includes(tipo);
+  const noThird = ['flujo', 'terceros', 'cartera_edades', 'cxp_edades', 'inventario'].includes(tipo);
   const usesLevel = ['general', 'resultados', 'prueba'].includes(tipo);
   const usesAccount = ['prueba', 'diario', 'auxiliar', 'terceros'].includes(tipo);
   return (

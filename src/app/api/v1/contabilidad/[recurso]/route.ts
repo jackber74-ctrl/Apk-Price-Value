@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { userFromToken } from '@/lib/acc/auto';
 import { todayCO } from '@/lib/acc/core';
+import { addMove, listItems } from '@/lib/acc/inventory';
 import { createPurchase, listPurchases } from '@/lib/acc/purchases';
 import { REPORTS, buildReport } from '@/lib/acc/reports';
 import { AccError, cleanEntryInput, createEntry, ensureSetup, getEntry, isDate, listAccounts, listEntries, syncInvoices } from '@/lib/acc/server';
@@ -12,6 +13,7 @@ import { query } from '@/lib/db';
 // GET  /api/v1/contabilidad/asientos?desde=&hasta=      POST /api/v1/contabilidad/asientos  { type, entry_date, description, lines: [{ account_code, debit, credit }] }
 // GET  /api/v1/contabilidad/cuentas
 // GET  /api/v1/contabilidad/terceros                     POST /api/v1/contabilidad/terceros  { name, doc, doc_type, kind, email, phone }
+// GET  /api/v1/contabilidad/inventario                   POST /api/v1/contabilidad/inventario { item_id, qty, unit_cost, date, counter } (ajuste)
 // GET  /api/v1/contabilidad/compras                      POST /api/v1/contabilidad/compras   { third_id, number, doc_date, credit_days, lines: [{ account, base, iva_pct }] }
 
 type Ctx = { params: Promise<{ recurso: string }> };
@@ -46,6 +48,10 @@ export async function GET(req: Request, ctx: Ctx) {
   if (r === 'cuentas') return NextResponse.json({ data: await listAccounts(uid) });
   if (r === 'terceros') return NextResponse.json({ data: await query('SELECT id, doc_type, doc, name, kind, person_type, email, phone, address, city FROM acc_thirds WHERE user_id = $1 ORDER BY name', [uid]) });
   if (r === 'compras') return NextResponse.json({ data: await listPurchases(uid) });
+  if (r === 'inventario') {
+    await syncInvoices(uid);
+    return NextResponse.json({ data: await listItems(uid, isDate(u.get('hasta')) ? u.get('hasta')! : undefined) });
+  }
   return err('Recurso no válido.', 404);
 }
 
@@ -57,6 +63,7 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     if (r === 'asientos') return NextResponse.json({ data: await getEntry(uid, await createEntry(uid, cleanEntryInput(b))) }, { status: 201 });
     if (r === 'compras') return NextResponse.json({ data: await createPurchase(uid, b) }, { status: 201 });
+    if (r === 'inventario') return NextResponse.json({ data: await addMove(uid, b) }, { status: 201 });
     if (r === 'terceros') {
       const name = String(b.name ?? '').trim().slice(0, 200);
       if (!name) return err('Falta «name».');

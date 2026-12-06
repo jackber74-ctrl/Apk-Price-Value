@@ -338,7 +338,11 @@ export async function syncInvoices(uid: number) {
       out.errores.push(`Factura ${inv.number}: ${(e as Error).message}`);
     }
   }
-  return out;
+  // Costo de ventas de los productos de inventario vendidos en esas facturas.
+  const { syncInventoryCost } = await import('./inventory');
+  const inv = await syncInventoryCost(uid);
+  out.errores.push(...inv.errores);
+  return { ...out, costos: inv.costeadas + inv.reversadas };
 }
 
 // ---------- Movimientos para informes ----------

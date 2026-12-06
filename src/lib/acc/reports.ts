@@ -3,6 +3,7 @@ import { query } from '../db';
 import { CLASS_NAMES, balanceOf, balanceSheet, cashFlow, defaultNature, incomeStatement, round2, trialBalance, type Account, type Nature } from './core';
 import { REPORTS } from './report-list';
 import { AGING_LABELS, agingBucket, type AgingBucket } from './tax';
+import { stockReport } from './inventory';
 import { cashEntries, journal, movements, thirdBalances } from './server';
 
 export type ReportCol = { key: string; label: string; money?: boolean };
@@ -29,6 +30,7 @@ async function openingMovements(uid: number, p: ReportParams) {
 }
 
 export async function buildReport(uid: number, id: string, p: ReportParams): Promise<Report> {
+  if (id === 'inventario') return stockReport(uid, p.to);
   const title = REPORTS[id]?.title ?? 'Informe';
   const period = id === 'general' ? `A ${fmtDate(p.to)}` : `Del ${fmtDate(p.from)} al ${fmtDate(p.to)}`;
   const notes: string[] = [];

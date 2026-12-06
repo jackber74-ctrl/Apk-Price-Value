@@ -149,7 +149,7 @@ export default function Automatizacion() {
         <p className="muted small">
           Con un token puedes leer informes y crear asientos, compras y terceros desde otra app (Zapier, Make, n8n, tu tienda en línea…).
           Ejemplo: <code>GET /api/v1/contabilidad/informes?tipo=resultados</code> con el encabezado <code>Authorization: Bearer apv_…</code>.
-          Recursos: <code>informes</code>, <code>asientos</code>, <code>compras</code>, <code>terceros</code>, <code>cuentas</code>.
+          Recursos: <code>informes</code>, <code>asientos</code>, <code>compras</code>, <code>terceros</code>, <code>cuentas</code>, <code>inventario</code>.
         </p>
         {newToken && <div className="alert">Copia tu token ahora, no se volverá a mostrar: <code style={{ userSelect: 'all' }}>{newToken}</code></div>}
         <div className="row">

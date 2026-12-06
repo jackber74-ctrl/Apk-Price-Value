@@ -20,8 +20,26 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - Importar plan de cuentas, terceros y asientos desde Excel o CSV, con revisión previa y plantillas.
 - Automatización: cada factura de venta, abono y anulación se contabiliza sola (idempotente).
 
-## Etapas siguientes
-2. Compras y gastos con retenciones (ReteFuente, ReteIVA, ReteICA) y cuentas por cobrar/pagar por edades.
-3. Bancos: importar extractos, conciliación y reglas de categorización automática.
-4. Automatización: comprobantes recurrentes, calendario tributario con recordatorios, informes programados por correo, cierre de año, API y webhooks.
-5. Inventario (kárdex promedio ponderado) enlazado con insumos y costo de ventas.
+## Etapa 2: compras e impuestos
+- `acc_purchases`: compras y gastos con IVA descontable, ReteFuente (tabla vigente desde julio 2026, Decreto 572/2025), ReteIVA y ReteICA; pagos totales o parciales (CE).
+- Resumen para los formularios 300 y 350; tarifas editables en Impuestos. Cartera y cuentas por pagar por edades.
+
+## Etapa 3: bancos
+- `acc_bank_lines`, `acc_rules`: importar extractos (Excel/CSV de cualquier banco), sin duplicados; sugerencias por coincidencia, regla o historial; conciliación con partidas en tránsito.
+
+## Etapa 4: automatización
+- `acc_recurring`: comprobantes que se registran solos (o solo recuerdan), con puesta al día.
+- `acc_obligations`: calendario tributario con el valor estimado de cada declaración; periodos en cero no avisan.
+- `acc_schedules`: informes por correo en Excel (Resend: `RESEND_API_KEY`, `MAIL_FROM`).
+- Cierre del año (CR a 3605/3610) y reabrir.
+- `acc_api_tokens` + `/api/v1/contabilidad/*` (Bearer `apv_…`); `acc_webhooks` firmados con HMAC (`X-APV-Signature`).
+- Cron diario `/api/cron/contabilidad` (6 a. m. Colombia) protegido con `CRON_SECRET`.
+
+## Etapa 5: inventario
+- `acc_items`, `acc_stock_moves`: kárdex con costo promedio ponderado; saldo y promedio salen de sumar movimientos.
+- Compras con producto y cantidad suman unidades (la línea va a la cuenta de inventario del producto).
+- Facturas de venta con un producto del mismo nombre descuentan unidades y generan el costo de ventas (CC, débito 613595, crédito 143505); al anular, se devuelven.
+- Ajustes manuales (saldo inicial, mermas) con su comprobante; informe «Inventario valorizado» y alerta de stock mínimo.
+
+## Variables de entorno nuevas
+- `CRON_SECRET` (obligatoria para el trabajo diario), `RESEND_API_KEY` y `MAIL_FROM` (opcionales, para correos).
