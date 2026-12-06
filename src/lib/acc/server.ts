@@ -6,6 +6,7 @@ import {
   type Account, type AccSettings, type LineInput, type Movement,
 } from './core';
 import type { EntryImport, ThirdImport } from './io';
+import { notifyEntriesCreated } from './webhooks';
 
 export class AccError extends Error {}
 
@@ -145,7 +146,7 @@ type EntryInput = { type: string; entry_date: string; description: string; third
 
 export function cleanEntryInput(b: Record<string, unknown>, allowAuto = false): EntryInput {
   const type = String(b.type ?? 'CC').toUpperCase();
-  if (!ENTRY_TYPES[type] || (!allowAuto && ['FV', 'RC', 'NC'].includes(type))) throw new AccError('Tipo de comprobante no válido.');
+  if (!ENTRY_TYPES[type] || (!allowAuto && ['FV', 'RC', 'NC', 'CR'].includes(type))) throw new AccError('Tipo de comprobante no válido.');
   const third = parseInt(String(b.third_id), 10);
   return {
     type,
@@ -166,6 +167,8 @@ export async function insertEntry(client: PoolClient, uid: number, e: EntryInput
     [uid, e.type, m.max + 1, e.entry_date, e.description, e.third_id, e.source ?? 'manual', e.source_ref ?? null, total],
   );
   await insertLines(client, row.id, e.lines);
+  // Se avisa a los webhooks después de confirmar la transacción (ver tx).
+  ((client as PoolClient & { __created?: { uid: number; id: number }[] }).__created ??= []).push({ uid, id: row.id });
   return row.id as number;
 }
 
@@ -185,11 +188,14 @@ export async function tx<T>(fn: (c: PoolClient) => Promise<T>) {
     await client.query('BEGIN');
     const out = await fn(client);
     await client.query('COMMIT');
+    const created = (client as PoolClient & { __created?: { uid: number; id: number }[] }).__created ?? [];
+    if (created.length) notifyEntriesCreated(created);
     return out;
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
   } finally {
+    (client as PoolClient & { __created?: unknown }).__created = undefined;
     client.release();
   }
 }
@@ -337,9 +343,10 @@ export async function syncInvoices(uid: number) {
 
 // ---------- Movimientos para informes ----------
 /** Suma de movimientos por cuenta (solo comprobantes contabilizados), con filtros de fecha, centro de costo y tercero. */
-export async function movements(uid: number, f: { from?: string; to?: string; before?: string; prefix?: string; costCenter?: number | null; third?: number | null }) {
+export async function movements(uid: number, f: { from?: string; to?: string; before?: string; prefix?: string; costCenter?: number | null; third?: number | null; noClosing?: boolean }) {
   const params: unknown[] = [uid];
   const where = [`e.user_id = $1`, `e.status = 'Contabilizado'`];
+  if (f.noClosing) where.push(`e.source <> 'cierre'`);
   if (f.from) { params.push(f.from); where.push(`e.entry_date >= $${params.length}`); }
   if (f.to) { params.push(f.to); where.push(`e.entry_date <= $${params.length}`); }
   if (f.before) { params.push(f.before); where.push(`e.entry_date < $${params.length}`); }

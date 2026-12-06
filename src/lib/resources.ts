@@ -134,6 +134,20 @@ export const RESOURCES: Record<string, Resource> = {
     refs: { third_id: 'acc_thirds', cost_center_id: 'acc_cost_centers' },
     order: 'name, id',
   },
+  acc_schedules: {
+    table: 'acc_schedules',
+    feature: 'advanced',
+    cols: { email: 'text', reports: 'text', frequency: 'text', reminders: 'bool', active: 'bool' },
+    required: ['email'],
+    order: 'id',
+  },
+  acc_obligations: {
+    table: 'acc_obligations',
+    feature: 'advanced',
+    cols: { kind: 'text', name: 'text', due_date: 'date', done: 'bool', notes: 'text' },
+    required: ['name'],
+    order: 'due_date, id',
+  },
   acc_cost_centers: {
     table: 'acc_cost_centers',
     feature: 'advanced',

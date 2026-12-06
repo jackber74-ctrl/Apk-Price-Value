@@ -13,6 +13,7 @@ const TABS = [
   { href: '/app/contabilidad/terceros', label: 'Terceros y centros de costo' },
   { href: '/app/contabilidad/importar', label: 'Importar' },
   { href: '/app/contabilidad/impuestos', label: 'Impuestos' },
+  { href: '/app/contabilidad/calendario', label: 'Calendario' },
   { href: '/app/contabilidad/automatizacion', label: 'Automatización' },
 ];
 

@@ -440,3 +440,67 @@ CREATE TABLE IF NOT EXISTS acc_bank_lines (
   UNIQUE (user_id, hash)
 );
 CREATE INDEX IF NOT EXISTS idx_acc_bank_user ON acc_bank_lines(user_id, account_code, line_date);
+-- Comprobantes recurrentes (arriendo, nómina, depreciación…): se contabilizan solos en cada fecha.
+CREATE TABLE IF NOT EXISTS acc_recurring (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  type        TEXT NOT NULL DEFAULT 'CC',
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  lines       JSONB NOT NULL DEFAULT '[]',
+  frequency   TEXT NOT NULL DEFAULT 'mensual', -- semanal | quincenal | mensual | bimestral | trimestral | semestral | anual
+  next_date   DATE NOT NULL,
+  end_date    DATE,
+  auto        BOOLEAN NOT NULL DEFAULT true,    -- false: solo recuerda, no contabiliza
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_run    DATE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_recurring_user ON acc_recurring(user_id);
+-- Vencimientos tributarios y otros (IVA, retención, ICA, renta, nómina…).
+CREATE TABLE IF NOT EXISTS acc_obligations (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL DEFAULT 'otro', -- iva | retefuente | ica | renta | otro
+  name         TEXT NOT NULL,
+  period_from  DATE,
+  period_to    DATE,
+  due_date     DATE NOT NULL,
+  done         BOOLEAN NOT NULL DEFAULT false,
+  notes        TEXT NOT NULL DEFAULT '',
+  reminded_at  DATE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_obl_unique ON acc_obligations(user_id, kind, period_from, period_to) WHERE period_from IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_acc_obl_user ON acc_obligations(user_id, due_date);
+-- Informes que llegan solos al correo.
+CREATE TABLE IF NOT EXISTS acc_schedules (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  reports     TEXT NOT NULL DEFAULT 'resultados,general', -- ids separados por coma
+  frequency   TEXT NOT NULL DEFAULT 'mensual',          -- semanal | mensual
+  reminders   BOOLEAN NOT NULL DEFAULT true,            -- incluir vencimientos próximos
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_sent   DATE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- API: tokens personales (se guarda solo el hash) y webhooks.
+CREATE TABLE IF NOT EXISTS acc_api_tokens (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL DEFAULT '',
+  prefix      TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  last_used   TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acc_webhooks (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  url         TEXT NOT NULL,
+  secret      TEXT NOT NULL,
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_status TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

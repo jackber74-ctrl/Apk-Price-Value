@@ -77,7 +77,7 @@ export async function buildReport(uid: number, id: string, p: ReportParams): Pro
   }
 
   if (id === 'resultados') {
-    const is = incomeStatement(accs, await movements(uid, { ...f, from: p.from, to: p.to }), p.level);
+    const is = incomeStatement(accs, await movements(uid, { ...f, from: p.from, to: p.to, noClosing: true }), p.level);
     const rows: ReportRow[] = [];
     const [ingOp, costos, gAdm, gVen, ingNo, gNo, renta] = is.sections;
     const sec = (s: typeof ingOp) => {

@@ -15,6 +15,7 @@ export const ENTRY_TYPES: Record<string, string> = {
   RC: 'Recibo de cobro de factura',
   NC: 'Nota crédito / anulación',
   AP: 'Saldos iniciales',
+  CR: 'Cierre del ejercicio',
 };
 /** Orígenes de comprobantes que crea la app: solo se corrigen desde su origen (factura, compra, banco…). */
 export const AUTO_SOURCES = ['factura', 'pago', 'factura-anulada', 'compra', 'pago-compra', 'banco', 'cierre', 'inventario'];
@@ -235,7 +236,8 @@ export function balanceSheet(accounts: Account[], cumulative: Movement[], pnlPri
   const prior = netIncome(pnlPrior);
   const year = netIncome(pnlYear);
   if (Math.abs(prior) >= 0.01) patLines.push({ code: '37*', name: 'Resultados de ejercicios anteriores (sin cierre)', level: 2, amount: prior });
-  patLines.push({ code: '36*', name: year >= 0 ? 'Utilidad del ejercicio' : 'Pérdida del ejercicio', level: 2, amount: year });
+  // Tras el cierre del año el resultado ya está en 36xx: no repetir una línea en cero.
+  if (Math.abs(year) >= 0.01 || !patLines.some((l) => l.code.startsWith('36'))) patLines.push({ code: '36*', name: year >= 0 ? 'Utilidad del ejercicio' : 'Pérdida del ejercicio', level: 2, amount: year });
   const patrimonio: StatementSection = { key: 'patrimonio', title: 'Patrimonio', lines: patLines, total: round2(leafTotal(sums, ['3'], 'C') + prior + year) };
   const diff = round2(activo.total - pasivo.total - patrimonio.total);
   return { sections: [activo, pasivo, patrimonio], year, diff, balanced: Math.abs(diff) < 1 };

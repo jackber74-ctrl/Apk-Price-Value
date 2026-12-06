@@ -4,8 +4,11 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/client';
 import { money } from '@/lib/format';
 
+type Reminder = { kind: string; title: string; date: string; amount: number | null; href: string; overdue: boolean };
 type Resumen = {
   created: boolean;
+  reminders: Reminder[];
+  recurring: { posted: number; errors: string[] };
   sync: { facturas: number; pagos: number; anuladas: number; errores: string[] };
   counts: { entries: number; last: string | null };
   kpi: Record<'disponible' | 'cartera' | 'inventario' | 'proveedores' | 'impuestos' | 'pasivo' | 'ingresosMes' | 'gastosMes' | 'utilidadMes' | 'ingresosAno' | 'utilidadAno', number>;
@@ -54,11 +57,27 @@ export default function ContabilidadResumen() {
           </Link>
         ))}
       </div>
+      {data.reminders.length > 0 && (
+        <section className="card">
+          <h2>Próximos vencimientos</h2>
+          {data.reminders.slice(0, 8).map((r, i) => (
+            <div key={i} className="check-row">
+              {r.overdue && <span className="badge bad">Vencido</span>}
+              <span className="grow"><Link href={r.href}>{r.title}</Link></span>
+              <span className="muted small">{r.date}</span>
+              <strong style={{ minWidth: 110, textAlign: 'right' }}>{r.amount != null ? money(r.amount) : ''}</strong>
+            </div>
+          ))}
+          <p className="small" style={{ marginTop: 8 }}><Link href="/app/contabilidad/calendario">Ver calendario completo</Link></p>
+        </section>
+      )}
+      {data.recurring.posted > 0 && <div className="alert">Se registraron {data.recurring.posted} comprobante(s) recurrente(s).</div>}
       <div className="grid2">
         <section className="card">
           <h2>Acciones rápidas</h2>
           <div className="row">
-            <Link className="btn shrink" href="/app/contabilidad/comprobantes?nuevo=CE">Registrar un gasto</Link>
+            <Link className="btn shrink" href="/app/contabilidad/compras">Registrar compra o gasto</Link>
+            <Link className="btn ghost shrink" href="/app/contabilidad/bancos">Subir extracto</Link>
             <Link className="btn ghost shrink" href="/app/contabilidad/comprobantes?nuevo=CI">Registrar un ingreso</Link>
             <Link className="btn ghost shrink" href="/app/contabilidad/comprobantes?nuevo=AP">Saldos iniciales</Link>
             <Link className="btn ghost shrink" href="/app/contabilidad/informes?tipo=general">Balance general</Link>
