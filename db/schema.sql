@@ -278,3 +278,58 @@ CREATE TABLE IF NOT EXISTS password_resets (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
+-- ---------- Facturación simple (factura de venta en papel o PDF, no electrónica) ----------
+-- Configuración de cada persona: prefijo, siguiente consecutivo, régimen de IVA y resolución de la DIAN (si la tiene).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_prefix TEXT NOT NULL DEFAULT 'FV';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_next INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_regime TEXT NOT NULL DEFAULT 'no_responsable';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_iva_rate NUMERIC NOT NULL DEFAULT 19;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_resolution TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_footer TEXT NOT NULL DEFAULT 'Gracias por su preferencia.';
+-- Una factura emitida no se edita ni se borra (solo se marca pagada o se anula), para no dejar huecos en el consecutivo.
+-- Los datos del vendedor y del comprador se copian al emitir, para que la factura no cambie si luego se editan.
+CREATE TABLE IF NOT EXISTS sales_invoices (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  estimate_id   INTEGER REFERENCES estimates(id) ON DELETE SET NULL,
+  customer_id   INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  customer      JSONB NOT NULL DEFAULT '{}',
+  seller        JSONB NOT NULL DEFAULT '{}',
+  prefix        TEXT NOT NULL DEFAULT '',
+  seq           INTEGER NOT NULL,
+  number        TEXT NOT NULL,
+  issue_date    DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date      DATE NOT NULL DEFAULT CURRENT_DATE,
+  payment_form  TEXT NOT NULL DEFAULT 'Contado',
+  payment_means TEXT NOT NULL DEFAULT 'Efectivo',
+  items         JSONB NOT NULL DEFAULT '[]',
+  discount_pct  NUMERIC NOT NULL DEFAULT 0,
+  iva_pct       NUMERIC NOT NULL DEFAULT 0,
+  subtotal      NUMERIC NOT NULL DEFAULT 0,
+  discount      NUMERIC NOT NULL DEFAULT 0,
+  iva           NUMERIC NOT NULL DEFAULT 0,
+  total         NUMERIC NOT NULL DEFAULT 0,
+  paid          NUMERIC NOT NULL DEFAULT 0,
+  notes         TEXT NOT NULL DEFAULT '',
+  status        TEXT NOT NULL DEFAULT 'Emitida', -- Emitida | Pagada | Anulada
+  void_reason   TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, prefix, seq)
+);
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
+
+-- ---------- Numeración alfanumérica A0000 … Z9999 (cotizaciones y facturas) ----------
+-- Cada cuenta tiene su propio rango para facturas y otro para cotizaciones. Se guarda el índice del siguiente
+-- número: 0 = A0000, 26 = A0026, 10000 = B0000. Las facturas y cotizaciones que ya existían conservan su número.
+-- La primera vez, si la cuenta ya numeraba facturas con una sola letra (p. ej. prefijo A, siguiente 26), sigue desde ahí (A0026).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'inv_range_next') THEN
+    ALTER TABLE users ADD COLUMN inv_range_next INTEGER NOT NULL DEFAULT 0;
+    UPDATE users SET inv_range_next = (ascii(inv_prefix) - 65) * 10000 + inv_next
+      WHERE inv_prefix ~ '^[A-Z]$' AND inv_next BETWEEN 0 AND 9999;
+  END IF;
+END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS est_range_next INTEGER NOT NULL DEFAULT 0;

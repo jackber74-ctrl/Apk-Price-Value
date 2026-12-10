@@ -8,6 +8,7 @@ import type { Feature } from '@/lib/plans';
 const LINKS: { href: string; label: string; feature?: Feature }[] = [
   { href: '/app/calculadora', label: 'Calculadora' },
   { href: '/app/cotizador', label: 'Cotizador', feature: 'save' },
+  { href: '/app/facturacion', label: 'Facturación', feature: 'save' },
   { href: '/app/buscador', label: 'Buscar proveedores', feature: 'search' },
   { href: '/app/avanzado', label: 'Avanzado', feature: 'advanced' },
   { href: '/planes', label: 'Planes' },

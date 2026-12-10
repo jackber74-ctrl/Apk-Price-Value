@@ -19,6 +19,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   let row: Record<string, unknown>;
   try {
     row = cleanRow(res, await req.json(), true);
+    // El número de una cotización ya guardada no cambia, para no romper el consecutivo.
+    if (res.table === 'estimates') delete row.number;
     await checkRefs(res, row, uid);
   } catch (e) {
     return jsonError((e as Error).message);

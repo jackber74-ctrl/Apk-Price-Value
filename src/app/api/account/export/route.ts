@@ -21,6 +21,7 @@ export async function GET() {
   for (const [name, res] of Object.entries(RESOURCES)) {
     data[name] = await query(`SELECT * FROM ${res.table} WHERE user_id = $1 ORDER BY id`, [uid]);
   }
+  data.facturas_de_venta = await query('SELECT * FROM sales_invoices WHERE user_id = $1 ORDER BY id', [uid]);
 
   return new NextResponse(JSON.stringify(data, null, 2), {
     headers: {
