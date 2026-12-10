@@ -269,6 +269,58 @@ CREATE TABLE IF NOT EXISTS rapyd_refs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- ---------- Factura electrónica (DIAN) desde el cotizador ----------
+-- Datos del comprador que pide la DIAN.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS doc_type TEXT NOT NULL DEFAULT 'CC';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS person_type TEXT NOT NULL DEFAULT 'natural';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS iva_responsable BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS municipality_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT '';
+-- Conexión de cada usuario con su proveedor tecnológico. Las claves van cifradas (src/lib/secret-box.ts).
+CREATE TABLE IF NOT EXISTS einvoice_settings (
+  user_id            INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider           TEXT NOT NULL DEFAULT 'factus',
+  sandbox            BOOLEAN NOT NULL DEFAULT true,
+  client_id          TEXT NOT NULL DEFAULT '',
+  client_secret      TEXT NOT NULL DEFAULT '',
+  username           TEXT NOT NULL DEFAULT '',
+  password           TEXT NOT NULL DEFAULT '',
+  numbering_range_id TEXT NOT NULL DEFAULT '',
+  iva_responsable    BOOLEAN NOT NULL DEFAULT false,
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS invoices (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  estimate_id INTEGER REFERENCES estimates(id) ON DELETE SET NULL,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  provider    TEXT NOT NULL DEFAULT 'factus',
+  sandbox     BOOLEAN NOT NULL DEFAULT true,
+  status      TEXT NOT NULL DEFAULT 'pending', -- pending | issued | error
+  number      TEXT NOT NULL DEFAULT '',
+  cufe        TEXT NOT NULL DEFAULT '',
+  qr_url      TEXT NOT NULL DEFAULT '',
+  public_url  TEXT NOT NULL DEFAULT '',
+  total       NUMERIC NOT NULL DEFAULT 0,
+  request     JSONB,
+  response    JSONB,
+  error       TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id);
+-- Una cotización solo se factura una vez en producción (también bloquea el doble clic).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_estimate_real ON invoices(estimate_id) WHERE NOT sandbox AND status IN ('pending', 'issued');
+-- Enlaces de un solo uso para restablecer la contraseña. Solo se guarda el hash del token.
+CREATE TABLE IF NOT EXISTS password_resets (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at    TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
 -- ---------- Facturación simple (factura de venta en papel o PDF, no electrónica) ----------
 -- Configuración de cada persona: prefijo, siguiente consecutivo, régimen de IVA y resolución de la DIAN (si la tiene).
 ALTER TABLE users ADD COLUMN IF NOT EXISTS inv_prefix TEXT NOT NULL DEFAULT 'FV';
@@ -308,6 +360,10 @@ CREATE TABLE IF NOT EXISTS sales_invoices (
   UNIQUE (user_id, prefix, seq)
 );
 ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS paid NUMERIC NOT NULL DEFAULT 0;
+-- Factura electrónica hecha a mano en el Facturador Gratuito de la DIAN a partir de esta factura simple.
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_cufe TEXT NOT NULL DEFAULT '';
+ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_date DATE;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
 
 -- ---------- Contabilidad (partida doble, PUC colombiano) ----------
@@ -535,3 +591,16 @@ CREATE TABLE IF NOT EXISTS acc_stock_moves (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_acc_stock_moves_item ON acc_stock_moves(user_id, item_id, move_date, id);
+-- ---------- Numeración alfanumérica A0000 … Z9999 (cotizaciones y facturas) ----------
+-- Cada cuenta tiene su propio rango para facturas y otro para cotizaciones. Se guarda el índice del siguiente
+-- número: 0 = A0000, 26 = A0026, 10000 = B0000. Las facturas y cotizaciones que ya existían conservan su número.
+-- La primera vez, si la cuenta ya numeraba facturas con una sola letra (p. ej. prefijo A, siguiente 26), sigue desde ahí (A0026).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'inv_range_next') THEN
+    ALTER TABLE users ADD COLUMN inv_range_next INTEGER NOT NULL DEFAULT 0;
+    UPDATE users SET inv_range_next = (ascii(inv_prefix) - 65) * 10000 + inv_next
+      WHERE inv_prefix ~ '^[A-Z]$' AND inv_next BETWEEN 0 AND 9999;
+  END IF;
+END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS est_range_next INTEGER NOT NULL DEFAULT 0;

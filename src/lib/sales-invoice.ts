@@ -2,6 +2,7 @@
 // Aquí solo hay cuentas y validaciones puras, para usarlas en el navegador y en el servidor.
 
 import { estimateTotals, type EstimateItem } from './estimate';
+import { RANGE_MAX, parseRangeNumber } from './numbering';
 
 export type Regime = 'no_responsable' | 'responsable';
 export const REGIMES: Record<Regime, string> = {
@@ -15,7 +16,7 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 /** Configuración de facturación de cada persona (se guarda en users.inv_*). */
 export type InvoiceConfig = {
-  prefix: string;
+  /** Índice del siguiente número del rango: 0 = A0000, 26 = A0026 (ver numbering.ts). */
   next: number;
   regime: Regime;
   iva_rate: number; // % por defecto cuando es responsable de IVA
@@ -50,6 +51,9 @@ export type SalesInvoice = {
   notes: string;
   status: InvoiceStatus;
   void_reason: string;
+  dian_number?: string; // número de la factura electrónica hecha en el Facturador Gratuito de la DIAN
+  dian_cufe?: string;
+  dian_date?: string | null;
   created_at: string;
 };
 
@@ -59,7 +63,7 @@ const n = (v: unknown) => {
 };
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 
-/** Prefijo pegado al número, como lo numera la DIAN y como ya numera Moranta: A + 26 -> "A26". */
+/** Formato anterior (prefijo pegado al número, "A26"). Solo lo tienen las facturas emitidas antes del rango A0000. */
 export function formatInvoiceNumber(prefix: string, seq: number) {
   return `${cleanPrefix(prefix)}${Math.max(1, Math.floor(seq))}`;
 }
@@ -73,10 +77,9 @@ export function cleanPrefix(v: unknown) {
 }
 
 export function cleanConfig(b: Record<string, unknown>): InvoiceConfig {
-  const next = Math.floor(n(b.next));
+  const next = parseRangeNumber(b.next);
   return {
-    prefix: cleanPrefix(b.prefix),
-    next: next >= 1 && next <= 99_999_999 ? next : 1,
+    next: next != null && next < RANGE_MAX ? next : 0,
     regime: b.regime === 'responsable' ? 'responsable' : 'no_responsable',
     iva_rate: Math.min(Math.max(n(b.iva_rate), 0), 100),
     resolution: text(b.resolution, 500),

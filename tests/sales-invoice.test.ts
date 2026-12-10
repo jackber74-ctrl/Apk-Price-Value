@@ -14,9 +14,11 @@ describe('numeración', () => {
   it('limpia el prefijo', () => {
     expect(cleanPrefix(' mo-rán ta123 ')).toBe('MORNTA');
   });
-  it('la configuración no acepta consecutivos inválidos', () => {
-    expect(cleanConfig({ next: 0 }).next).toBe(1);
-    expect(cleanConfig({ next: '25' }).next).toBe(25);
+  it('la configuración guarda el siguiente número del rango A0000 y no acepta inválidos', () => {
+    expect(cleanConfig({ next: 0 }).next).toBe(0);
+    expect(cleanConfig({ next: 'A0026' }).next).toBe(26);
+    expect(cleanConfig({ next: 'b0001' }).next).toBe(10_001);
+    expect(cleanConfig({ next: 'hola' }).next).toBe(0);
     expect(cleanConfig({ regime: 'otro' }).regime).toBe('no_responsable');
   });
 });

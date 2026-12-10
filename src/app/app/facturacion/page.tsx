@@ -3,13 +3,15 @@ import PlanGate from '@/components/PlanGate';
 import { Fragment, Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { formatRangeNumber, parseRangeNumber } from '@/lib/numbering';
 import { api, downloadCsv, list } from '@/lib/client';
 import { money } from '@/lib/format';
 import type { EstimateItem } from '@/lib/estimate';
 import type { DocProfile } from '@/components/EstimateDoc';
 import SalesInvoiceDoc from '@/components/SalesInvoiceDoc';
+import DianExportPanel from '@/components/DianExportPanel';
 import {
-  PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, formatInvoiceNumber, invoiceProblem, invoiceTotals,
+  PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, invoiceProblem, invoiceTotals,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type Regime, type SalesInvoice,
 } from '@/lib/sales-invoice';
 
@@ -60,7 +62,8 @@ function Facturacion() {
   const params = useSearchParams();
   const [invoices, setInvoices] = useState<SalesInvoice[]>([]);
   const [config, setConfig] = useState<InvoiceConfig | null>(null);
-  const [cfgEdit, setCfgEdit] = useState<InvoiceConfig | null>(null);
+  // En el formulario el siguiente número se escribe como texto (A0026).
+  const [cfgEdit, setCfgEdit] = useState<(Omit<InvoiceConfig, 'next'> & { next: string }) | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [calcs, setCalcs] = useState<Calc[]>([]);
   const [estimates, setEstimates] = useState<Estimate[]>([]);
@@ -68,6 +71,7 @@ function Facturacion() {
   const [profile, setProfile] = useState<DocProfile | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [showDian, setShowDian] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -157,7 +161,7 @@ function Facturacion() {
       setConfig(d.config);
       setCfgEdit(null);
       if (d.config.regime !== 'responsable') patch({ iva_pct: 0 });
-      setMsg(d.config.next !== cfgEdit.next ? `Configuración guardada. El consecutivo sigue en ${d.config.next} porque los anteriores ya se usaron.` : 'Configuración de facturación guardada.');
+      setMsg(d.config.next !== parseRangeNumber(cfgEdit.next) ? `Configuración guardada. La próxima factura será la ${formatRangeNumber(d.config.next)} porque los números anteriores ya se usaron.` : 'Configuración de facturación guardada.');
     } catch (e) {
       setMsg((e as Error).message);
     }
@@ -167,7 +171,7 @@ function Facturacion() {
     if (!draft || !config || !seller) return;
     const problem = invoiceProblem({ customer: draft.customer, items: draft.items.filter((i) => i.name.trim()), seller });
     if (problem) return setMsg(problem);
-    const number = formatInvoiceNumber(config.prefix, config.next);
+    const number = formatRangeNumber(config.next);
     if (!window.confirm(`¿Emitir la factura ${number} por ${money(totals?.total ?? 0)}? Después no se puede editar ni borrar; solo anular.`)) return;
     setBusy(true);
     try {
@@ -179,7 +183,7 @@ function Facturacion() {
         },
       });
       setInvoices((p) => [row, ...p]);
-      setConfig({ ...config, next: row.seq + 1 });
+      setConfig({ ...config, next: (parseRangeNumber(row.number) ?? config.next) + 1 });
       setDraft(null);
       setOpenId(row.id);
       router.replace(`/app/facturacion?id=${row.id}`);
@@ -232,10 +236,10 @@ function Facturacion() {
   function exportCsv() {
     downloadCsv(
       'facturas.csv',
-      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Pagado', 'Saldo', 'Estado', 'Motivo anulación'],
+      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Pagado', 'Saldo', 'Estado', 'Motivo anulación', 'Número DIAN', 'CUFE'],
       invoices.map((i) => [
         i.number, String(i.issue_date).slice(0, 10), String(i.due_date).slice(0, 10), i.customer.name, i.customer.doc, i.payment_form,
-        i.subtotal, i.discount, i.iva, i.total, i.paid, Number(i.total) - Number(i.paid), i.status, i.void_reason,
+        i.subtotal, i.discount, i.iva, i.total, i.paid, Number(i.total) - Number(i.paid), i.status, i.void_reason, i.dian_number ?? '', i.dian_cufe ?? '',
       ]),
     );
   }
@@ -259,8 +263,16 @@ function Facturacion() {
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Pagada')}>Marcar pagada</button>}
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
           <button type="button" className="ghost" onClick={() => duplicate(opened)}>Duplicar</button>
+          {opened.status !== 'Anulada' && (
+            <button type="button" className={showDian ? '' : 'ghost'} onClick={() => setShowDian((v) => !v)}>
+              {showDian ? 'Ocultar datos para la DIAN' : 'Exportar para facturación electrónica'}
+            </button>
+          )}
           {opened.status !== 'Anulada' && <button type="button" className="danger" onClick={() => changeStatus(opened, 'Anulada')}>Anular</button>}
         </div>
+        {showDian && opened.status !== 'Anulada' && (
+          <DianExportPanel invoice={opened} onSaved={(row) => setInvoices((p) => p.map((x) => (x.id === row.id ? row : x)))} />
+        )}
         <SalesInvoiceDoc logo={profile?.logo ?? null} brandColor={profile?.brand_color ?? null} doc={opened} />
         <p className="muted small no-print">
           Estado: <strong>{opened.status}</strong>. Una factura emitida no se edita ni se borra para no romper la numeración; si tiene un error, anúlala y emite otra.
@@ -272,7 +284,7 @@ function Facturacion() {
   // ---------- Factura nueva ----------
   if (draft && totals) {
     const preview = {
-      ...draft, ...totals, iva_pct: totals.iva_pct, seller, number: formatInvoiceNumber(config.prefix, config.next),
+      ...draft, ...totals, iva_pct: totals.iva_pct, seller, number: formatRangeNumber(config.next),
       paid: paidAmount(draft.paid, totals.total, draft.payment_form),
       due_date: draft.payment_form === 'Crédito' ? addDays(draft.issue_date, draft.credit_days) : draft.issue_date,
     };
@@ -440,7 +452,7 @@ function Facturacion() {
       {msg && <div className="alert">{msg}</div>}
       <div className="row" style={{ marginBottom: 12 }}>
         <button type="button" className="shrink" onClick={() => { setDraft(newDraft(config)); setMsg(''); }}>+ Nueva factura</button>
-        <button type="button" className="ghost shrink" onClick={() => setCfgEdit(cfgEdit ? null : { ...config })}>Configurar facturación</button>
+        <button type="button" className="ghost shrink" onClick={() => setCfgEdit(cfgEdit ? null : { ...config, next: formatRangeNumber(config.next) })}>Configurar facturación</button>
         {invoices.length > 0 && <button type="button" className="ghost shrink" onClick={exportCsv}>Descargar CSV</button>}
       </div>
 
@@ -448,8 +460,7 @@ function Facturacion() {
         <section className="card">
           <h2>Configurar facturación</h2>
           <div className="row">
-            <div className="field"><label htmlFor="pre">Prefijo</label><input id="pre" value={cfgEdit.prefix} maxLength={6} placeholder="Ej.: A" onChange={(e) => setCfgEdit({ ...cfgEdit, prefix: e.target.value.toUpperCase() })} /></div>
-            <div className="field"><label htmlFor="nx">Siguiente número</label><input id="nx" inputMode="numeric" value={cfgEdit.next} onChange={(e) => setCfgEdit({ ...cfgEdit, next: num(e.target.value) })} /></div>
+            <div className="field"><label htmlFor="nx">Siguiente número</label><input id="nx" value={cfgEdit.next} maxLength={6} placeholder="A0000" onChange={(e) => setCfgEdit({ ...cfgEdit, next: e.target.value.toUpperCase() })} /></div>
             <div className="field">
               <label htmlFor="reg">Régimen de IVA</label>
               <select id="reg" value={cfgEdit.regime} onChange={(e) => setCfgEdit({ ...cfgEdit, regime: e.target.value as Regime })}>
@@ -469,7 +480,7 @@ function Facturacion() {
             <textarea id="ft" rows={2} value={cfgEdit.footer} onChange={(e) => setCfgEdit({ ...cfgEdit, footer: e.target.value })} placeholder="Cuenta para pagos, garantía, políticas de cambio…" />
           </div>
           <p className="muted small">
-            Si ya venías numerando a mano (por ejemplo, tu última fue la A25), pon prefijo «A» y siguiente número 26 para seguir la misma serie.
+            Las facturas se numeran solas, en orden: A0000, A0001… A9999, B0000… Si ya venías numerando a mano (por ejemplo, tu última fue la A25), pon siguiente número A0026 para seguir la misma serie.
             El logo, el nombre, el NIT y los datos de contacto salen de <Link href="/app/cuenta">Mi cuenta</Link>. Si estás obligado a facturar
             electrónicamente ante la DIAN, esta factura no la reemplaza: úsala si no estás obligado o como respaldo.
           </p>
@@ -510,17 +521,18 @@ function Facturacion() {
         <h2>Mis facturas</h2>
         {invoices.length === 0 ? (
           <p className="muted small">
-            Aún no tienes facturas. La primera saldrá con el número <strong>{formatInvoiceNumber(config.prefix, config.next)}</strong>. También puedes
+            Aún no tienes facturas. La primera saldrá con el número <strong>{formatRangeNumber(config.next)}</strong>. También puedes
             facturar una cotización desde el <Link href="/app/cotizador">Cotizador</Link>.
           </p>
         ) : (
-          <p className="muted small">Por cobrar: <strong>{money(pending)}</strong> · Siguiente número: <strong>{formatInvoiceNumber(config.prefix, config.next)}</strong></p>
+          <p className="muted small">Por cobrar: <strong>{money(pending)}</strong> · Siguiente número: <strong>{formatRangeNumber(config.next)}</strong></p>
         )}
         {invoices.map((i) => (
           <div className="check-row" key={i.id}>
-            <button type="button" className="ghost grow" style={{ textAlign: 'left' }} onClick={() => { setOpenId(i.id); setMsg(''); }}>
+            <button type="button" className="ghost grow" style={{ textAlign: 'left' }} onClick={() => { setOpenId(i.id); setShowDian(false); setMsg(''); }}>
               <strong>{i.number}</strong> <span className="muted small">· {String(i.issue_date).slice(0, 10)} · {i.customer.name || '—'}</span>
             </button>
+            {i.dian_number || i.dian_cufe ? <span className="badge" title={i.dian_number ? `DIAN: ${i.dian_number}` : 'Emitida en la DIAN'}>DIAN ✓</span> : null}
             <span className={`badge ${i.status === 'Anulada' ? 'bad' : i.status === 'Pagada' ? '' : 'warn'}`}>{i.status === 'Emitida' ? 'Por cobrar' : i.status}</span>
             <span className="num">{money(Number(i.total))}</span>
           </div>
