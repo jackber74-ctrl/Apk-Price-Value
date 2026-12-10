@@ -119,6 +119,45 @@ export const RESOURCES: Record<string, Resource> = {
     refs: { customer_id: 'customers' },
     order: 'created_at DESC',
   },
+  acc_thirds: {
+    table: 'acc_thirds',
+    feature: 'advanced',
+    cols: { doc_type: 'text', doc: 'text', name: 'text', kind: 'text', person_type: 'text', email: 'text', phone: 'text', address: 'text', city: 'text' },
+    required: ['name'],
+    order: 'name',
+  },
+  acc_rules: {
+    table: 'acc_rules',
+    feature: 'advanced',
+    cols: {
+      name: 'text', match_text: 'text', direction: 'text', min_amount: 'numNull', max_amount: 'numNull', account_code: 'text',
+      third_id: 'ref', cost_center_id: 'ref', auto: 'bool', active: 'bool',
+    },
+    required: ['match_text'],
+    refs: { third_id: 'acc_thirds', cost_center_id: 'acc_cost_centers' },
+    order: 'name, id',
+  },
+  acc_schedules: {
+    table: 'acc_schedules',
+    feature: 'advanced',
+    cols: { email: 'text', reports: 'text', frequency: 'text', reminders: 'bool', active: 'bool' },
+    required: ['email'],
+    order: 'id',
+  },
+  acc_obligations: {
+    table: 'acc_obligations',
+    feature: 'advanced',
+    cols: { kind: 'text', name: 'text', due_date: 'date', done: 'bool', notes: 'text' },
+    required: ['name'],
+    order: 'due_date, id',
+  },
+  acc_cost_centers: {
+    table: 'acc_cost_centers',
+    feature: 'advanced',
+    cols: { code: 'text', name: 'text' },
+    required: ['name'],
+    order: 'code, name',
+  },
 };
 
 /** Convierte el cuerpo recibido en valores seguros según el tipo de cada columna. */

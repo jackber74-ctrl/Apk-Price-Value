@@ -1,0 +1,45 @@
+# Contabilidad avanzada: plan por etapas
+
+Módulo contable dentro de Apk Price Value, tomando Siigo como referencia pero más simple de usar y con más automatización.
+Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`).
+
+## Tablas
+| Tabla | Para qué |
+|---|---|
+| `acc_accounts` | Plan de cuentas por persona (PUC base editable). `postable` = auxiliar que recibe movimientos. |
+| `acc_thirds` | Terceros: clientes, proveedores, empleados. |
+| `acc_cost_centers` | Centros de costo. |
+| `acc_entries` | Comprobantes (CC, CI, CE, FC, FV, RC, NC, AP) con consecutivo por tipo. `source/source_ref` evita contabilizar dos veces. |
+| `acc_lines` | Líneas débito/crédito con cuenta, tercero y centro de costo. |
+| `users.acc_settings` | Cuentas que usa la contabilización automática. |
+
+## Etapa 1 (este PR)
+- PUC base, terceros, centros de costo, comprobantes con validación de partida doble, edición, anulación y duplicado.
+- Informes: balance general, estado de resultados, flujo de efectivo, balance de prueba (por nivel), libro mayor y balances, libro diario, auxiliar por cuenta, saldos por tercero. Filtros por fecha, cuenta, tercero y centro de costo.
+- Exportar todo a Excel (.xlsx), CSV y PDF; "Estados financieros en un Excel" (una hoja por informe).
+- Importar plan de cuentas, terceros y asientos desde Excel o CSV, con revisión previa y plantillas.
+- Automatización: cada factura de venta, abono y anulación se contabiliza sola (idempotente).
+
+## Etapa 2: compras e impuestos
+- `acc_purchases`: compras y gastos con IVA descontable, ReteFuente (tabla vigente desde julio 2026, Decreto 572/2025), ReteIVA y ReteICA; pagos totales o parciales (CE).
+- Resumen para los formularios 300 y 350; tarifas editables en Impuestos. Cartera y cuentas por pagar por edades.
+
+## Etapa 3: bancos
+- `acc_bank_lines`, `acc_rules`: importar extractos (Excel/CSV de cualquier banco), sin duplicados; sugerencias por coincidencia, regla o historial; conciliación con partidas en tránsito.
+
+## Etapa 4: automatización
+- `acc_recurring`: comprobantes que se registran solos (o solo recuerdan), con puesta al día.
+- `acc_obligations`: calendario tributario con el valor estimado de cada declaración; periodos en cero no avisan.
+- `acc_schedules`: informes por correo en Excel (Resend: `RESEND_API_KEY`, `MAIL_FROM`).
+- Cierre del año (CR a 3605/3610) y reabrir.
+- `acc_api_tokens` + `/api/v1/contabilidad/*` (Bearer `apv_…`); `acc_webhooks` firmados con HMAC (`X-APV-Signature`).
+- Cron diario `/api/cron/contabilidad` (6 a. m. Colombia) protegido con `CRON_SECRET`.
+
+## Etapa 5: inventario
+- `acc_items`, `acc_stock_moves`: kárdex con costo promedio ponderado; saldo y promedio salen de sumar movimientos.
+- Compras con producto y cantidad suman unidades (la línea va a la cuenta de inventario del producto).
+- Facturas de venta con un producto del mismo nombre descuentan unidades y generan el costo de ventas (CC, débito 613595, crédito 143505); al anular, se devuelven.
+- Ajustes manuales (saldo inicial, mermas) con su comprobante; informe «Inventario valorizado» y alerta de stock mínimo.
+
+## Variables de entorno nuevas
+- `CRON_SECRET` (obligatoria para el trabajo diario), `RESEND_API_KEY` y `MAIL_FROM` (opcionales, para correos).

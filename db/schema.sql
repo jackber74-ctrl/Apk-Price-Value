@@ -366,6 +366,231 @@ ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_cufe TEXT NOT NULL DEFA
 ALTER TABLE sales_invoices ADD COLUMN IF NOT EXISTS dian_date DATE;
 CREATE INDEX IF NOT EXISTS idx_sales_invoices_user ON sales_invoices(user_id);
 
+-- ---------- Contabilidad (partida doble, PUC colombiano) ----------
+-- Plan de cuentas de cada persona. Se llena con el PUC base la primera vez y luego es editable.
+-- nature: D (débito) o C (crédito). Solo las cuentas auxiliares (postable) reciben movimientos.
+CREATE TABLE IF NOT EXISTS acc_accounts (
+  id            SERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code          TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  nature        TEXT NOT NULL DEFAULT 'D',
+  postable      BOOLEAN NOT NULL DEFAULT false,
+  needs_third   BOOLEAN NOT NULL DEFAULT false,
+  active        BOOLEAN NOT NULL DEFAULT true,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, code)
+);
+-- Terceros: clientes, proveedores, empleados, entidades.
+CREATE TABLE IF NOT EXISTS acc_thirds (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type   TEXT NOT NULL DEFAULT 'CC',
+  doc        TEXT NOT NULL DEFAULT '',
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'Cliente',
+  email      TEXT NOT NULL DEFAULT '',
+  phone      TEXT NOT NULL DEFAULT '',
+  address    TEXT NOT NULL DEFAULT '',
+  city       TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_thirds_user ON acc_thirds(user_id);
+CREATE TABLE IF NOT EXISTS acc_cost_centers (
+  id         SERIAL PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code       TEXT NOT NULL DEFAULT '',
+  name       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_cc_user ON acc_cost_centers(user_id);
+-- Comprobantes contables. Numeración propia por tipo (CC1, CE1, FV1...).
+-- source/source_ref: de dónde salió (manual, factura, pago, importado) para no contabilizar dos veces lo mismo.
+CREATE TABLE IF NOT EXISTS acc_entries (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type        TEXT NOT NULL DEFAULT 'CC',
+  seq         INTEGER NOT NULL,
+  entry_date  DATE NOT NULL DEFAULT CURRENT_DATE,
+  description TEXT NOT NULL DEFAULT '',
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  source      TEXT NOT NULL DEFAULT 'manual',
+  source_ref  TEXT,
+  total       NUMERIC NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'Contabilizado', -- Contabilizado | Anulado
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, type, seq)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_entries_source ON acc_entries(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_acc_entries_date ON acc_entries(user_id, entry_date);
+CREATE TABLE IF NOT EXISTS acc_lines (
+  id             SERIAL PRIMARY KEY,
+  entry_id       INTEGER NOT NULL REFERENCES acc_entries(id) ON DELETE CASCADE,
+  account_code   TEXT NOT NULL,
+  third_id       INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  cost_center_id INTEGER REFERENCES acc_cost_centers(id) ON DELETE SET NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  debit          NUMERIC NOT NULL DEFAULT 0,
+  credit         NUMERIC NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_acc_lines_entry ON acc_lines(entry_id);
+CREATE INDEX IF NOT EXISTS idx_acc_lines_account ON acc_lines(account_code);
+-- Cuentas que usa la contabilización automática de facturas (JSON editable en Contabilidad > Automatización).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS acc_settings JSONB NOT NULL DEFAULT '{}';
+-- Tipo de persona del tercero (define tarifas de retención): juridica | natural_declarante | natural_no_declarante
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS person_type TEXT NOT NULL DEFAULT 'natural_declarante';
+-- Compras y gastos (cuentas por pagar). total = lo que se le debe al proveedor después de retenciones.
+CREATE TABLE IF NOT EXISTS acc_purchases (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  number      TEXT NOT NULL DEFAULT '',
+  doc_date    DATE NOT NULL DEFAULT CURRENT_DATE,
+  due_date    DATE NOT NULL DEFAULT CURRENT_DATE,
+  lines       JSONB NOT NULL DEFAULT '[]',
+  subtotal    NUMERIC NOT NULL DEFAULT 0,
+  iva         NUMERIC NOT NULL DEFAULT 0,
+  retefuente  NUMERIC NOT NULL DEFAULT 0,
+  reteiva     NUMERIC NOT NULL DEFAULT 0,
+  reteica     NUMERIC NOT NULL DEFAULT 0,
+  total       NUMERIC NOT NULL DEFAULT 0,
+  paid        NUMERIC NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'Pendiente', -- Pendiente | Pagada | Anulada
+  entry_id    INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  notes       TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_purchases_user ON acc_purchases(user_id, doc_date);
+-- Bancos: movimientos importados de los extractos y reglas de contabilización automática.
+CREATE TABLE IF NOT EXISTS acc_rules (
+  id             SERIAL PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL DEFAULT '',
+  match_text     TEXT NOT NULL DEFAULT '',          -- palabras separadas por | (basta con que aparezca una)
+  direction      TEXT NOT NULL DEFAULT 'ambas',     -- entrada | salida | ambas
+  min_amount     NUMERIC,
+  max_amount     NUMERIC,
+  account_code   TEXT NOT NULL DEFAULT '',
+  third_id       INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  cost_center_id INTEGER REFERENCES acc_cost_centers(id) ON DELETE SET NULL,
+  auto           BOOLEAN NOT NULL DEFAULT false,    -- contabilizar sin preguntar al importar
+  active         BOOLEAN NOT NULL DEFAULT true,
+  times_used     INTEGER NOT NULL DEFAULT 0,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_rules_user ON acc_rules(user_id);
+CREATE TABLE IF NOT EXISTS acc_bank_lines (
+  id             SERIAL PRIMARY KEY,
+  user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_code   TEXT NOT NULL,
+  line_date      DATE NOT NULL,
+  description    TEXT NOT NULL DEFAULT '',
+  reference      TEXT NOT NULL DEFAULT '',
+  amount         NUMERIC NOT NULL,                  -- positivo entra plata, negativo sale
+  status         TEXT NOT NULL DEFAULT 'pendiente', -- pendiente | conciliado | ignorado
+  entry_id       INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  match_line_id  INTEGER REFERENCES acc_lines(id) ON DELETE SET NULL,
+  rule_id        INTEGER REFERENCES acc_rules(id) ON DELETE SET NULL,
+  hash           TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, hash)
+);
+CREATE INDEX IF NOT EXISTS idx_acc_bank_user ON acc_bank_lines(user_id, account_code, line_date);
+-- Comprobantes recurrentes (arriendo, nómina, depreciación…): se contabilizan solos en cada fecha.
+CREATE TABLE IF NOT EXISTS acc_recurring (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  type        TEXT NOT NULL DEFAULT 'CC',
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  lines       JSONB NOT NULL DEFAULT '[]',
+  frequency   TEXT NOT NULL DEFAULT 'mensual', -- semanal | quincenal | mensual | bimestral | trimestral | semestral | anual
+  next_date   DATE NOT NULL,
+  end_date    DATE,
+  auto        BOOLEAN NOT NULL DEFAULT true,    -- false: solo recuerda, no contabiliza
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_run    DATE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_recurring_user ON acc_recurring(user_id);
+-- Vencimientos tributarios y otros (IVA, retención, ICA, renta, nómina…).
+CREATE TABLE IF NOT EXISTS acc_obligations (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL DEFAULT 'otro', -- iva | retefuente | ica | renta | otro
+  name         TEXT NOT NULL,
+  period_from  DATE,
+  period_to    DATE,
+  due_date     DATE NOT NULL,
+  done         BOOLEAN NOT NULL DEFAULT false,
+  notes        TEXT NOT NULL DEFAULT '',
+  reminded_at  DATE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_obl_unique ON acc_obligations(user_id, kind, period_from, period_to) WHERE period_from IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_acc_obl_user ON acc_obligations(user_id, due_date);
+-- Informes que llegan solos al correo.
+CREATE TABLE IF NOT EXISTS acc_schedules (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  reports     TEXT NOT NULL DEFAULT 'resultados,general', -- ids separados por coma
+  frequency   TEXT NOT NULL DEFAULT 'mensual',          -- semanal | mensual
+  reminders   BOOLEAN NOT NULL DEFAULT true,            -- incluir vencimientos próximos
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_sent   DATE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- API: tokens personales (se guarda solo el hash) y webhooks.
+CREATE TABLE IF NOT EXISTS acc_api_tokens (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL DEFAULT '',
+  prefix      TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  last_used   TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acc_webhooks (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  url         TEXT NOT NULL,
+  secret      TEXT NOT NULL,
+  active      BOOLEAN NOT NULL DEFAULT true,
+  last_status TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------- Inventario (kárdex con costo promedio ponderado) ----------
+CREATE TABLE IF NOT EXISTS acc_items (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL DEFAULT '',
+  name         TEXT NOT NULL,
+  unit         TEXT NOT NULL DEFAULT 'und',
+  inv_account  TEXT NOT NULL DEFAULT '143505',
+  cost_account TEXT NOT NULL DEFAULT '613595',
+  min_stock    NUMERIC(14,4) NOT NULL DEFAULT 0,
+  active       BOOLEAN NOT NULL DEFAULT true,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_acc_items_name ON acc_items(user_id, lower(name));
+-- Cada entrada (+) o salida (−). total = qty × costo unitario; el saldo y el promedio salen de sumar los movimientos.
+CREATE TABLE IF NOT EXISTS acc_stock_moves (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id     INTEGER NOT NULL REFERENCES acc_items(id) ON DELETE CASCADE,
+  move_date   DATE NOT NULL,
+  qty         NUMERIC(14,4) NOT NULL,
+  unit_cost   NUMERIC(16,4) NOT NULL DEFAULT 0,
+  total       NUMERIC(16,2) NOT NULL DEFAULT 0,
+  source      TEXT NOT NULL DEFAULT 'manual', -- manual | compra | factura | factura-anulada
+  source_ref  TEXT,
+  description TEXT NOT NULL DEFAULT '',
+  entry_id    INTEGER REFERENCES acc_entries(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_stock_moves_item ON acc_stock_moves(user_id, item_id, move_date, id);
 -- ---------- Numeración alfanumérica A0000 … Z9999 (cotizaciones y facturas) ----------
 -- Cada cuenta tiene su propio rango para facturas y otro para cotizaciones. Se guarda el índice del siguiente
 -- número: 0 = A0000, 26 = A0026, 10000 = B0000. Las facturas y cotizaciones que ya existían conservan su número.
