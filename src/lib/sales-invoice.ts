@@ -51,6 +51,9 @@ export type SalesInvoice = {
   notes: string;
   status: InvoiceStatus;
   void_reason: string;
+  dian_number?: string; // número de la factura electrónica hecha en el Facturador Gratuito de la DIAN
+  dian_cufe?: string;
+  dian_date?: string | null;
   created_at: string;
 };
 

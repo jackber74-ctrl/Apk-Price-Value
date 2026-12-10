@@ -9,6 +9,7 @@ import { money } from '@/lib/format';
 import type { EstimateItem } from '@/lib/estimate';
 import type { DocProfile } from '@/components/EstimateDoc';
 import SalesInvoiceDoc from '@/components/SalesInvoiceDoc';
+import DianExportPanel from '@/components/DianExportPanel';
 import {
   PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, invoiceProblem, invoiceTotals,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type Regime, type SalesInvoice,
@@ -70,6 +71,7 @@ function Facturacion() {
   const [profile, setProfile] = useState<DocProfile | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [showDian, setShowDian] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -234,10 +236,10 @@ function Facturacion() {
   function exportCsv() {
     downloadCsv(
       'facturas.csv',
-      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Pagado', 'Saldo', 'Estado', 'Motivo anulación'],
+      ['Número', 'Fecha', 'Vencimiento', 'Cliente', 'NIT / CC', 'Forma de pago', 'Subtotal', 'Descuento', 'IVA', 'Total', 'Pagado', 'Saldo', 'Estado', 'Motivo anulación', 'Número DIAN', 'CUFE'],
       invoices.map((i) => [
         i.number, String(i.issue_date).slice(0, 10), String(i.due_date).slice(0, 10), i.customer.name, i.customer.doc, i.payment_form,
-        i.subtotal, i.discount, i.iva, i.total, i.paid, Number(i.total) - Number(i.paid), i.status, i.void_reason,
+        i.subtotal, i.discount, i.iva, i.total, i.paid, Number(i.total) - Number(i.paid), i.status, i.void_reason, i.dian_number ?? '', i.dian_cufe ?? '',
       ]),
     );
   }
@@ -261,8 +263,16 @@ function Facturacion() {
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Pagada')}>Marcar pagada</button>}
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
           <button type="button" className="ghost" onClick={() => duplicate(opened)}>Duplicar</button>
+          {opened.status !== 'Anulada' && (
+            <button type="button" className={showDian ? '' : 'ghost'} onClick={() => setShowDian((v) => !v)}>
+              {showDian ? 'Ocultar datos para la DIAN' : 'Exportar para facturación electrónica'}
+            </button>
+          )}
           {opened.status !== 'Anulada' && <button type="button" className="danger" onClick={() => changeStatus(opened, 'Anulada')}>Anular</button>}
         </div>
+        {showDian && opened.status !== 'Anulada' && (
+          <DianExportPanel invoice={opened} onSaved={(row) => setInvoices((p) => p.map((x) => (x.id === row.id ? row : x)))} />
+        )}
         <SalesInvoiceDoc logo={profile?.logo ?? null} brandColor={profile?.brand_color ?? null} doc={opened} />
         <p className="muted small no-print">
           Estado: <strong>{opened.status}</strong>. Una factura emitida no se edita ni se borra para no romper la numeración; si tiene un error, anúlala y emite otra.
@@ -519,9 +529,10 @@ function Facturacion() {
         )}
         {invoices.map((i) => (
           <div className="check-row" key={i.id}>
-            <button type="button" className="ghost grow" style={{ textAlign: 'left' }} onClick={() => { setOpenId(i.id); setMsg(''); }}>
+            <button type="button" className="ghost grow" style={{ textAlign: 'left' }} onClick={() => { setOpenId(i.id); setShowDian(false); setMsg(''); }}>
               <strong>{i.number}</strong> <span className="muted small">· {String(i.issue_date).slice(0, 10)} · {i.customer.name || '—'}</span>
             </button>
+            {i.dian_number || i.dian_cufe ? <span className="badge" title={i.dian_number ? `DIAN: ${i.dian_number}` : 'Emitida en la DIAN'}>DIAN ✓</span> : null}
             <span className={`badge ${i.status === 'Anulada' ? 'bad' : i.status === 'Pagada' ? '' : 'warn'}`}>{i.status === 'Emitida' ? 'Por cobrar' : i.status}</span>
             <span className="num">{money(Number(i.total))}</span>
           </div>
