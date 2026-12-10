@@ -95,7 +95,7 @@ export default function Cuenta() {
       {prof && (
         <section className="card">
           <h2>Logo y datos del negocio</h2>
-          <p className="muted small">Salen en el encabezado de tus cotizaciones, con los colores de tu logo.</p>
+          <p className="muted small">Salen en el encabezado de tus cotizaciones y facturas, con los colores de tu logo. Para facturar necesitas el nombre y el NIT o la cédula.</p>
           <div className="row" style={{ alignItems: 'center' }}>
             <div style={{ width: 110, height: 110, border: '1px dashed var(--line)', borderRadius: 8, display: 'grid', placeItems: 'center', overflow: 'hidden', background: '#fff' }}>
               {prof.logo ? <img src={prof.logo} alt="Logo" style={{ maxWidth: '100%', maxHeight: '100%' }} /> : <span className="muted small">Sin logo</span>}

@@ -7,8 +7,8 @@ import CrudTable from '@/components/CrudTable';
 import { api, create, list, remove, update } from '@/lib/client';
 import { money } from '@/lib/format';
 import EstimateDoc, { type DocProfile } from '@/components/EstimateDoc';
-import { STATUSES, estimateTotals, nextNumber, type EstimateItem } from '@/lib/estimate';
 import InvoicePanel, { type FullCustomer, type InvoiceRow } from '@/components/InvoicePanel';
+import { STATUSES, estimateTotals, type EstimateItem } from '@/lib/estimate';
 
 type Customer = FullCustomer;
 type Calc = { id: number; name: string; price: number; data: { kind?: 'Producto' | 'Servicio'; competitor?: string } };
@@ -39,16 +39,21 @@ function Cotizador() {
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [billing, setBilling] = useState(false);
+  // Siguiente número del rango A0000… de esta cuenta. El número real lo asigna el servidor al guardar.
+  const [nextEst, setNextEst] = useState('');
+  const [nextEdit, setNextEdit] = useState<string | null>(null);
+  const refreshNext = () => api<{ next: string }>('/api/cotizaciones/numeracion').then((d) => setNextEst(d.next)).catch(() => {});
 
   const newDraft = useCallback(
-    (all: Estimate[], items: EstimateItem[] = []): Draft => ({
-      customer_id: null, number: nextNumber(all.map((e) => e.number)), title: '', status: 'Borrador', issue_date: today(),
+    (items: EstimateItem[] = []): Draft => ({
+      customer_id: null, number: '', title: '', status: 'Borrador', issue_date: today(),
       valid_days: 15, items, discount_pct: 0, iva_pct: 0, notes: '', total: 0,
     }),
     [],
   );
 
   useEffect(() => {
+    refreshNext();
     Promise.all([list<Estimate>('estimates'), list<Customer>('customers'), list<Calc>('quotes'), api<{ profile: DocProfile }>('/api/account/profile').catch(() => null)])
       .then(([e, c, q, pr]) => {
         setProfile(pr?.profile ?? null);
@@ -61,7 +66,7 @@ function Cotizador() {
         if (add) {
           const calc = q.find((x) => x.id === add);
           if (calc) {
-            setDraft(newDraft(e, [{ id: uid(), name: calc.name, desc: '', kind: calc.data?.kind ?? 'Producto', qty: 1, price: Number(calc.price), quote_id: calc.id }]));
+            setDraft(newDraft([{ id: uid(), name: calc.name, desc: '', kind: calc.data?.kind ?? 'Producto', qty: 1, price: Number(calc.price), quote_id: calc.id }]));
             setMsg(`Se agregó «${calc.name}» a una cotización nueva. Puedes añadir más líneas antes de guardar.`);
           }
         } else if (open) {
@@ -99,6 +104,7 @@ function Cotizador() {
         const row = await create<Estimate>('estimates', body);
         setEstimates((p) => [row, ...p]);
         setDraft(row);
+        refreshNext();
       }
       setMsg('Cotización guardada en tu cuenta.');
       return true;
@@ -116,8 +122,20 @@ function Cotizador() {
   }
 
   async function duplicate(e: Estimate) {
-    setDraft({ ...e, id: undefined, number: nextNumber(estimates.map((x) => x.number)), status: 'Borrador', issue_date: today(), items: e.items.map((i) => ({ ...i, id: uid() })) });
+    setDraft({ ...e, id: undefined, number: '', status: 'Borrador', issue_date: today(), items: e.items.map((i) => ({ ...i, id: uid() })) });
     setMsg('Copia lista. Revísala y pulsa Guardar.');
+  }
+
+  async function saveNext() {
+    if (nextEdit == null) return;
+    try {
+      const d = await api<{ next: string }>('/api/cotizaciones/numeracion', { method: 'PUT', body: { next: nextEdit } });
+      setNextEst(d.next);
+      setNextEdit(null);
+      setMsg(d.next === nextEdit.trim().toUpperCase() ? `La próxima cotización será la ${d.next}.` : `La próxima cotización será la ${d.next}, porque los números anteriores ya se usaron.`);
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
   }
 
   async function saveCustomer() {
@@ -151,7 +169,7 @@ function Cotizador() {
           <div className="row">
             <div className="field">
               <label htmlFor="num">Número</label>
-              <input id="num" value={draft.number} onChange={(e) => patch({ number: e.target.value })} />
+              <input id="num" value={draft.id ? draft.number : `${nextEst || 'A0000'} (al guardar)`} readOnly title="El número se asigna solo, en orden: A0000, A0001…" />
             </div>
             <div className="field">
               <label htmlFor="title">Título (opcional)</label>
@@ -269,13 +287,14 @@ function Cotizador() {
           </div>
         </section>
 
-        <EstimateDoc profile={profile} doc={draft} customer={customer} totals={totals} />
+        <EstimateDoc profile={profile} doc={{ ...draft, number: draft.number || nextEst }} customer={customer} totals={totals} />
         <p className="muted small no-print">Así le llega a tu cliente. El logo y los colores se cambian en <Link href="/app/cuenta">Mi cuenta</Link>.</p>
 
         <div className="row no-print">
           <button type="button" onClick={save}>{draft.id ? 'Guardar cambios' : 'Guardar cotización'}</button>
           <button type="button" className="ghost" onClick={async () => { if (draft.id || (await save())) setBilling(true); }}>Facturar</button>
           <button type="button" className="ghost" onClick={() => window.print()}>Imprimir / PDF</button>
+          {draft.id && <Link href={`/app/facturacion?cotizacion=${draft.id}`} className="btn ghost">Facturar</Link>}
           {draft.id && <button type="button" className="ghost" onClick={() => duplicate(draft as Estimate)}>Duplicar</button>}
           {draft.id && <button type="button" className="danger" onClick={() => del(draft.id!)}>Eliminar</button>}
         </div>
@@ -309,8 +328,18 @@ function Cotizador() {
       </div>
       {msg && <div className="alert">{msg}</div>}
       <div className="row" style={{ marginBottom: 12 }}>
-        <button type="button" className="shrink" onClick={() => { setDraft(newDraft(estimates)); setMsg(''); }}>+ Nueva cotización</button>
+        <button type="button" className="shrink" onClick={() => { setDraft(newDraft()); setMsg(''); }}>+ Nueva cotización</button>
+        {nextEdit == null ? (
+          <button type="button" className="ghost shrink" onClick={() => setNextEdit(nextEst)}>Numeración</button>
+        ) : (
+          <>
+            <input aria-label="Siguiente número de cotización" className="shrink" style={{ width: 110 }} value={nextEdit} maxLength={6} onChange={(e) => setNextEdit(e.target.value.toUpperCase())} />
+            <button type="button" className="shrink" onClick={saveNext}>Guardar número</button>
+            <button type="button" className="ghost shrink" onClick={() => setNextEdit(null)}>Cancelar</button>
+          </>
+        )}
       </div>
+      {nextEst && <p className="muted small">Siguiente número de cotización: <strong>{nextEst}</strong>. Las cotizaciones se numeran solas, en orden: A0000, A0001… A9999, B0000…</p>}
 
       <section className="card">
         <h2>Mis cotizaciones</h2>
