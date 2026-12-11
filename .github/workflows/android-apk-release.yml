@@ -1,0 +1,25 @@
+name: APK firmado → Release
+
+# Publica en Releases el APK firmado que se sube a public/descargas/.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'public/descargas/ApkPriceValue.apk'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crear Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-firmado-${{ github.run_number }}"
+          gh release create "$TAG" public/descargas/ApkPriceValue.apk --target "$GITHUB_SHA" \
+            --title "App Android (Precios) $TAG" \
+            --notes "APK firmado de Apk Price Value. Descárgalo en el celular y ábrelo para instalar (Android 7 o superior)."

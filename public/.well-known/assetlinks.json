@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.apkpricevalue.app",
+      "sha256_cert_fingerprints": [
+        "6E:20:DA:3B:AC:1D:09:6E:45:1D:53:13:CE:F0:A9:67:09:56:45:09:20:31:15:98:FD:FB:11:38:05:D4:3C:75"
+      ]
+    }
+  }
+]

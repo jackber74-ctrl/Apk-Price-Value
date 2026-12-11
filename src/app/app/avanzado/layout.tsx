@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
 import PlanGate from '@/components/PlanGate';
 
 const TABS = [
@@ -15,6 +16,10 @@ const TABS = [
 
 export default function AdvancedLayout({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  // En el celular las pestañas se deslizan de lado: deja visible la pestaña actual.
+  useEffect(() => {
+    document.querySelector('.subnav a.active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [path]);
   return (
     <>
       <nav className="subnav" style={{ marginTop: 12 }}>

@@ -1,4 +1,5 @@
 'use client';
+import { saveBlob } from './native';
 // Llamadas a la API desde el navegador.
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -30,9 +31,5 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
     return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = '﻿' + [headers, ...rows].map((r) => r.map(esc).join(';')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  void saveBlob(filename, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 }

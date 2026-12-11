@@ -1,13 +1,10 @@
 'use client';
 // Descargas desde el navegador: Excel (.xlsx), CSV y PDF (con la ventana de impresión).
+import { saveBlob } from '../native';
 import { buildCsv, buildXlsx, type Sheet } from './io';
 
 function save(name: string, blob: Blob) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  void saveBlob(name, blob);
 }
 const safe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim();
 
