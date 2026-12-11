@@ -193,7 +193,7 @@ export function safeNext(value: string | null | undefined) {
 export const OAUTH_COOKIE = 'apv_oauth';
 export const OAUTH_COOKIE_PATH = '/api/auth/oauth';
 
-export async function signState(payload: { provider: ProviderId; state: string; next: string }) {
+export async function signState(payload: { provider: ProviderId; state: string; next: string; app?: boolean }) {
   return new SignJWT(payload).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('10m').sign(sessionKey());
 }
 
@@ -201,8 +201,52 @@ export async function verifyState(token?: string | null) {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, sessionKey());
-    return payload as unknown as { provider: ProviderId; state: string; next: string };
+    return payload as unknown as { provider: ProviderId; state: string; next: string; app?: boolean };
   } catch {
     return null;
   }
+}
+
+// ---- Ingreso desde la app Android ----
+// Google no permite iniciar sesión dentro del WebView de la app. La app abre el acceso en una
+// ventana de Chrome dentro de la misma app (Custom Tab) y, al terminar, el servidor devuelve a la
+// app un «ticket» de un solo uso y corta duración que la app cambia por su cookie de sesión.
+
+/** Esquema propio con el que Android reabre la app (ver AndroidManifest.xml). */
+export const APP_SCHEME = 'com.apkpricevalue.app';
+export const APP_PACKAGE = 'com.apkpricevalue.app';
+
+export async function signAppTicket(uid: number, next: string) {
+  return new SignJWT({ uid, next, typ: 'app-ticket' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('3m')
+    .sign(sessionKey());
+}
+
+export async function verifyAppTicket(token?: string | null) {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, sessionKey());
+    if (payload.typ !== 'app-ticket' || typeof payload.uid !== 'number') return null;
+    return { uid: payload.uid, next: safeNext(typeof payload.next === 'string' ? payload.next : null), iat: payload.iat ?? 0 };
+  } catch {
+    return null;
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Página que devuelve el control a la app (intent de Android) con un botón por si no lo hace sola. */
+export function backToAppPage(query: Record<string, string>) {
+  const qs = new URLSearchParams(query).toString();
+  const intent = `intent://auth?${qs}#Intent;scheme=${APP_SCHEME};package=${APP_PACKAGE};end`;
+  const scheme = `${APP_SCHEME}://auth?${qs}`;
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Volver a la app</title><style>body{font-family:system-ui,Roboto,sans-serif;background:#f6f5f1;color:#1d1f1e;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center}
+a{display:inline-block;margin-top:16px;background:#0f766e;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px 22px}</style></head>
+<body><div><p>${query.ticket ? 'Listo, ya iniciaste sesión.' : 'No se pudo completar el acceso.'}</p>
+<a id="go" href="${esc(intent)}">Volver a la app</a></div>
+<script>var u=${JSON.stringify(intent)};location.href=u;setTimeout(function(){location.href=${JSON.stringify(scheme)}},1200);</script></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }

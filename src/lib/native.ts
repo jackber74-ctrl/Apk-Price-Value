@@ -1,7 +1,8 @@
 'use client';
 // Puente con la app Android (Capacitor). En el navegador todo esto queda inactivo.
 
-type Plugins = Record<string, Record<string, (opts?: unknown) => Promise<unknown>>>;
+type PluginFn = (opts?: unknown, cb?: (data: never) => void) => Promise<unknown>;
+type Plugins = Record<string, Record<string, PluginFn>>;
 type Cap = { isNativePlatform?: () => boolean; Plugins?: Plugins };
 
 function cap(): Cap | undefined {
@@ -49,11 +50,37 @@ export async function saveBlob(name: string, blob: Blob) {
 }
 
 /** En la app, window.print() usa la impresión de Android (permite «Guardar como PDF»). */
+let bridged = false;
 export function installNativeBridges() {
   const p = cap()?.Plugins;
-  if (!isNativeApp() || !p?.Printer) return;
+  if (!isNativeApp() || bridged) return;
+  bridged = true;
   document.documentElement.classList.add('native-app');
-  window.print = () => {
-    p.Printer.print({ name: document.title }).catch((e) => console.error(e));
-  };
+  if (p?.Printer) {
+    window.print = () => {
+      p.Printer.print({ name: document.title }).catch((e) => console.error(e));
+    };
+  }
+  // Regreso del acceso con Google/Facebook/TikTok: com.apkpricevalue.app://auth?ticket=… o ?error=…
+  p?.App?.addListener?.('appUrlOpen', ((ev: { url: string }) => {
+    let u: URL;
+    try { u = new URL(ev.url); } catch { return; }
+    if (!u.href.startsWith('com.apkpricevalue.app://auth')) return;
+    p.Browser?.close?.().catch(() => {});
+    const ticket = u.searchParams.get('ticket');
+    const error = u.searchParams.get('error');
+    if (ticket) window.location.href = `/api/auth/app-ticket?t=${encodeURIComponent(ticket)}`;
+    else if (error) window.location.href = `/login?error=${encodeURIComponent(error)}${u.searchParams.get('why') ? `&why=${encodeURIComponent(u.searchParams.get('why')!)}` : ''}`;
+  }) as never);
+}
+
+/** true si la app puede abrir una ventana de Chrome dentro de la app (Custom Tab). */
+export function canOpenInAppBrowser() {
+  return isNativeApp() && !!cap()?.Plugins?.Browser;
+}
+
+/** Abre una dirección en una ventana de Chrome dentro de la app (sirve para el acceso con Google). */
+export async function openInAppBrowser(url: string) {
+  const p = cap()?.Plugins;
+  await p!.Browser.open({ url, presentationStyle: 'popover', toolbarColor: '#0f766e' });
 }

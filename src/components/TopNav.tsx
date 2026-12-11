@@ -144,7 +144,6 @@ export default function TopNav() {
           <button type="button" className="menu-btn" aria-label="Abrir menú" aria-expanded={open} onClick={() => setOpen(true)}>
             <span /><span /><span />
           </button>
-          <Link href="/app/calculadora" className="brand">Apk <span>Price Value</span></Link>
           <span className="topbar-title">{title}</span>
           <nav className="nav quick-top">
             {QUICK.map((q) => (
@@ -152,6 +151,10 @@ export default function TopNav() {
             ))}
           </nav>
           {!native && <Link href="/descargar" className="btn ghost hide-sm">Descargar app</Link>}
+          <Link href="/app/calculadora" className="brand brand-right" aria-label="Apk Price Value, ir al inicio">
+            <img src="/icons/icon-192.png" alt="" width={32} height={32} />
+            <span className="brand-name">Apk <span>Price Value</span></span>
+          </Link>
         </div>
       </header>
 
