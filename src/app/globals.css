@@ -310,7 +310,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .menu-btn span { display: block; height: 2px; background: var(--ink); border-radius: 2px; }
 .topbar .shell { flex-wrap: nowrap; gap: 12px; }
 .topbar-title { display: none; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.quick-top { flex-wrap: nowrap; }
+.quick-top { flex-wrap: nowrap; flex: 1; }
+.brand-right { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; white-space: nowrap; }
+.brand .brand-name { color: var(--ink); }
+.brand .brand-name span { color: var(--accent); }
+.brand-right img { width: 32px; height: 32px; border-radius: 8px; display: block; }
 
 .drawer-backdrop {
   position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60;
@@ -366,7 +370,9 @@ body.menu-open { overflow: hidden; }
   body { font-size: 16px; }
   .shell { padding: 12px; }
   .topbar .shell { padding-top: calc(env(safe-area-inset-top) + 8px); padding-bottom: 8px; }
-  .topbar .brand, .quick-top, .hide-sm { display: none; }
+  .quick-top, .hide-sm { display: none; }
+  .brand-right img { width: 28px; height: 28px; }
+  .brand-name { font-size: 0.9rem; }
   .topbar-title { display: block; }
   h1 { font-size: 1.35rem; }
   input, select, textarea { font-size: 16px; padding: 10px 12px; min-height: 44px; }

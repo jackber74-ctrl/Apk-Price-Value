@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client';
+import { canOpenInAppBrowser, openInAppBrowser } from '@/lib/native';
 
 type Provider = { id: string; label: string; callback?: string };
 
@@ -52,6 +53,15 @@ export default function AuthForm({ mode }: { mode: 'login' | 'registro' }) {
   }
 
   const socialHref = (id: string) => `/api/auth/oauth/${id}/start${next ? `?next=${encodeURIComponent(next)}` : ''}`;
+  // En la app Android, Google no deja iniciar sesión dentro de la app: se abre una ventana de
+  // Chrome encima de la app y, al terminar, la sesión vuelve a la app sola.
+  function social(e: React.MouseEvent, id: string) {
+    if (!canOpenInAppBrowser()) return;
+    e.preventDefault();
+    const href = socialHref(id);
+    const url = `${window.location.origin}${href}${href.includes('?') ? '&' : '?'}app=1`;
+    openInAppBrowser(url).catch(() => { window.location.href = href; });
+  }
   const legalLinks = (
     <>
       los <Link href="/terminos" target="_blank">Términos y condiciones</Link> y la{' '}
@@ -79,7 +89,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'registro' }) {
           <>
             <div className="social">
               {providers.map((p) => (
-                <a key={p.id} className="btn" href={socialHref(p.id)}>Continuar con {p.label}</a>
+                <a key={p.id} className="btn" href={socialHref(p.id)} onClick={(e) => social(e, p.id)}>Continuar con {p.label}</a>
               ))}
             </div>
             <p className="muted small" style={{ margin: '8px 0 0' }}>
