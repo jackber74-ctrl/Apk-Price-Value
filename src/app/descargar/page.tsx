@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useInstall, type Platform } from '@/lib/use-install';
 
 // Enlaces opcionales a paquetes ya generados (por ejemplo con PWABuilder). Se llenan en Vercel.
-const APK_URL = process.env.NEXT_PUBLIC_APK_URL;
+const APK_URL = process.env.NEXT_PUBLIC_APK_URL || '/descargas/ApkPriceValue.apk';
 const MSIX_URL = process.env.NEXT_PUBLIC_WINDOWS_URL;
 
 type Option = { id: Exclude<Platform, 'mac' | 'other'>; name: string; icon: string; browser: string; steps: string[]; shortcut: string };
@@ -12,8 +12,8 @@ type Option = { id: Exclude<Platform, 'mac' | 'other'>; name: string; icon: stri
 const OPTIONS: Option[] = [
   {
     id: 'android', name: 'Android', icon: '🤖', browser: 'Chrome',
-    steps: ['Abre esta página en Chrome.', 'Pulsa «Instalar en este dispositivo» (o el menú ⋮ y luego «Instalar app»).', 'Confirma. Queda con su ícono en tu pantalla de inicio.'],
-    shortcut: 'El ícono queda en la pantalla de inicio y en el cajón de aplicaciones.',
+    steps: ['Pulsa «Descargar app para Android (APK)».', 'Abre el archivo descargado. Si Android lo pide, permite «Instalar apps desconocidas» para Chrome.', 'Toca Instalar. La app «Precios» queda en tu pantalla de inicio (Android 8 o superior).'],
+    shortcut: 'Es la app nativa para Android: abre a pantalla completa, sin navegador, con su propio ícono.',
   },
   {
     id: 'ios', name: 'iPhone y iPad', icon: '🍎', browser: 'Safari',
@@ -74,13 +74,13 @@ export default function Descargar() {
         )}
         <div className="actions" style={{ justifyContent: 'flex-start' }}>
           {current === detected && installed && <Link className="btn" href="/app/calculadora">Abrir la app</Link>}
-          {current === detected && !installed && current !== 'ios' && !limit && (
+          {current === detected && !installed && current !== 'ios' && current !== 'android' && !limit && (
             <button type="button" onClick={async () => { if (canInstall) setDone(await install()); else setHint(true); }}>
               Instalar en este dispositivo
             </button>
           )}
           {current !== detected && <span className="muted small">Abre esta misma página desde ese dispositivo para instalarla.</span>}
-          {direct && <a className="btn ghost" href={direct} download>Descargar el instalador</a>}
+          {direct && <a className={current === 'android' ? 'btn' : 'btn ghost'} href={direct} download>{current === 'android' ? 'Descargar app para Android (APK)' : 'Descargar el instalador'}</a>}
         </div>
         {done && <div className="alert" style={{ marginTop: 10 }}>¡Listo! La app quedó instalada. {opt.shortcut}</div>}
         {hint && !canInstall && (

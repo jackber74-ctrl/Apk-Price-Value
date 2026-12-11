@@ -1,0 +1,27 @@
+{
+  "appId": "com.apkpricevalue.app",
+  "appName": "Precios",
+  "webDir": "www",
+  "server": {
+    "url": "https://apk-price-value.vercel.app/app/calculadora",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "appendUserAgent": "ApkPriceValueApp",
+    "backgroundColor": "#f6f5f1"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "launchAutoHide": true,
+      "backgroundColor": "#0f766e",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#0f766e",
+      "style": "DARK",
+      "overlaysWebView": false
+    }
+  }
+}

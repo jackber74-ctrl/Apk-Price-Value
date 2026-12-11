@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Precios</string>
+    <string name="title_activity_main">Precios</string>
+    <string name="package_name">com.apkpricevalue.app</string>
+    <string name="custom_url_scheme">com.apkpricevalue.app</string>
+</resources>
