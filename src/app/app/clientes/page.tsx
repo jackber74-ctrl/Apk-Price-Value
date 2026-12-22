@@ -5,6 +5,7 @@ import PlanGate from '@/components/PlanGate';
 import { api, create, downloadCsv, list, remove, update } from '@/lib/client';
 import { money } from '@/lib/format';
 import type { CustomerStats } from '@/lib/customers-server';
+import { mailLink, statementText, waLink } from '@/lib/collect';
 
 type Customer = {
   id: number; name: string; doc_type: string; doc: string; person_type: string; iva_responsable: boolean;
@@ -31,15 +32,18 @@ function Clientes() {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [biz, setBiz] = useState<{ name: string; biz_pay_info: string } | null>(null);
 
   const loadStats = () => api<{ rows: CustomerStats[] }>('/api/clientes').then((d) => setStats(new Map(d.rows.map((r) => [r.id, r])))).catch(() => {});
   useEffect(() => {
+    api<{ profile: { name: string; biz_pay_info: string } }>('/api/account/profile').then((d) => setBiz(d.profile)).catch(() => {});
     Promise.all([list<Customer>('customers'), loadStats()])
       .then(([c]) => {
         setRows(c);
         const id = Number(new URLSearchParams(window.location.search).get('id'));
         const found = c.find((x) => x.id === id);
         if (found) open(found);
+        else if (new URLSearchParams(window.location.search).get('nuevo')) setEdit(blank());
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoaded(true));
@@ -163,6 +167,17 @@ function Clientes() {
               <div className="kpi"><div className="label">Cotizaciones abiertas</div><div className="value">{money(st.cotizado_abierto)}</div><div className="small muted">{st.cotizaciones} en total</div></div>
             </div>
           )}
+          {edit.id && hist && st && st.saldo > 0 && (() => {
+            const text = statementText({ customer: edit.name, business: biz?.name ?? '', payInfo: biz?.biz_pay_info, today: today(),
+              invoices: hist.invoices.filter((i) => i.status === 'Emitida') });
+            return (
+              <div className="row" style={{ marginBottom: 10 }}>
+                <a className="btn shrink" target="_blank" rel="noopener noreferrer" href={waLink(edit.phone, text)}>Enviar estado de cuenta por WhatsApp</a>
+                {edit.email && <a className="btn ghost shrink" href={mailLink(edit.email, 'Estado de cuenta', text)}>Por correo</a>}
+                <button type="button" className="ghost shrink" onClick={() => { navigator.clipboard?.writeText(text); setMsg('Estado de cuenta copiado. Pégalo donde quieras.'); }}>Copiar</button>
+              </div>
+            );
+          })()}
           {edit.id && hist && (
             <div className="grid2">
               <div>

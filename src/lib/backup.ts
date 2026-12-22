@@ -18,7 +18,7 @@ export const BACKUP_TABLES = [
 ] as const;
 /** Datos de la cuenta que se guardan (nunca correo, contraseña, plan ni pagos). */
 export const USER_COLUMNS = [
-  'name', 'logo', 'brand_color', 'biz_nit', 'biz_phone', 'biz_email', 'biz_address', 'inv_prefix', 'inv_next', 'inv_regime', 'inv_iva_rate',
+  'name', 'logo', 'brand_color', 'biz_nit', 'biz_phone', 'biz_email', 'biz_address', 'biz_pay_info', 'inv_prefix', 'inv_next', 'inv_regime', 'inv_iva_rate',
   'inv_resolution', 'inv_footer', 'acc_settings', 'inv_range_next', 'est_range_next',
 ];
 

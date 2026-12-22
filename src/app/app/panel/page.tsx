@@ -23,7 +23,8 @@ function Kpi({ label, value, hint, href, tone }: { label: string; value: string;
 export default function PanelPage() {
   const [d, setD] = useState<Panel | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { api<Panel>('/api/panel').then(setD).catch((e) => setError(e.message)); }, []);
+  const [hideSteps, setHideSteps] = useState(true);
+  useEffect(() => { api<Panel>('/api/panel').then(setD).catch((e) => setError(e.message)); setHideSteps(localStorage.getItem('apv-hide-steps') === '1'); }, []);
   if (error) return <div className="alert bad">{error}</div>;
   if (!d) return <p className="muted" style={{ marginTop: 24 }}>Preparando tu panel…</p>;
   const max = Math.max(1, ...d.months.map((m) => m.ventas), d.equilibrio.ventas ?? 0);
@@ -34,6 +35,34 @@ export default function PanelPage() {
         <h1>Panel financiero</h1>
         <p className="muted">Todo tu negocio en una pantalla: sale de la calculadora, el cotizador, las facturas{d.accounting ? ', la contabilidad, los bancos y el inventario' : ''}. Valores sin IVA.</p>
       </div>
+
+      {!hideSteps && d.pasos.some((p) => !p.done) && (() => {
+        const done = d.pasos.filter((p) => p.done).length;
+        return (
+          <section className="card" aria-label="Primeros pasos">
+            <div className="row" style={{ alignItems: 'center' }}>
+              <h2 className="grow" style={{ margin: 0 }}>Primeros pasos · {done} de {d.pasos.length}</h2>
+              <button type="button" className="ghost shrink" onClick={() => { localStorage.setItem('apv-hide-steps', '1'); setHideSteps(true); }}>Ocultar</button>
+            </div>
+            <div className="meter" style={{ margin: '8px 0 4px' }}><div style={{ width: `${(done / d.pasos.length) * 100}%` }} /></div>
+            {d.pasos.filter((p) => !p.done).slice(0, 4).map((p) => (
+              <div key={p.id} className="check-row">
+                <span aria-hidden="true">○</span>
+                <span className="grow"><Link href={p.href}><strong>{p.title}</strong></Link><br /><span className="muted small">{p.hint}</span></span>
+              </div>
+            ))}
+          </section>
+        );
+      })()}
+
+      {d.comoVoy.length > 0 && (
+        <section className="card" aria-label="¿Cómo voy?">
+          <h2>¿Cómo voy?</h2>
+          <ul className="insights">
+            {d.comoVoy.map((x, i) => <li key={i} className={x.tone}><span aria-hidden="true">{x.tone === 'bien' ? '✅' : x.tone === 'ojo' ? '⚠️' : '💡'}</span> {x.text}</li>)}
+          </ul>
+        </section>
+      )}
 
       {d.alertas.length > 0 && (
         <section className="card" aria-label="Alertas">

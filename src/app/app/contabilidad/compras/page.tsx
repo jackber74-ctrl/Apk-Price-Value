@@ -39,6 +39,7 @@ export default function Compras() {
     load();
     const linked = Number(new URLSearchParams(window.location.search).get('id'));
     if (linked > 0) { setTrailId(linked); setFilter('todas'); }
+    if (new URLSearchParams(window.location.search).get('nueva')) setOpen(true);
     list<Third>('acc_thirds').then(setThirds).catch(() => {});
     api<{ rows: Account[] }>('/api/contabilidad/cuentas').then((d) => setAccounts(d.rows)).catch(() => {});
     api<{ rows: InvItem[] }>('/api/contabilidad/inventario').then((d) => setItems(d.rows.filter((i) => i.active))).catch(() => {});

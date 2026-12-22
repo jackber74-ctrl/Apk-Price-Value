@@ -3,7 +3,7 @@ import { query } from '@/lib/db';
 import { requireUser, jsonError } from '@/lib/auth';
 import { isHex, isLogo } from '@/lib/brand';
 
-const COLS = 'name, logo, brand_color, biz_nit, biz_phone, biz_email, biz_address';
+const COLS = 'name, logo, brand_color, biz_nit, biz_phone, biz_email, biz_address, biz_pay_info';
 
 export async function GET() {
   const uid = await requireUser();
@@ -23,9 +23,9 @@ export async function PUT(req: Request) {
   if (color && !isHex(color)) return jsonError('El color no es válido.');
   const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
   const [profile] = await query(
-    `UPDATE users SET name = $2, logo = $3, brand_color = $4, biz_nit = $5, biz_phone = $6, biz_email = $7, biz_address = $8
+    `UPDATE users SET name = $2, logo = $3, brand_color = $4, biz_nit = $5, biz_phone = $6, biz_email = $7, biz_address = $8, biz_pay_info = $9
      WHERE id = $1 RETURNING ${COLS}`,
-    [uid, text(b.name, 120), logo, color, text(b.biz_nit, 40), text(b.biz_phone, 40), text(b.biz_email, 120), text(b.biz_address, 200)],
+    [uid, text(b.name, 120), logo, color, text(b.biz_nit, 40), text(b.biz_phone, 40), text(b.biz_email, 120), text(b.biz_address, 200), text(b.biz_pay_info, 500)],
   );
   return NextResponse.json({ profile });
 }

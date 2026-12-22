@@ -6,6 +6,7 @@ import { api } from '@/lib/client';
 import { usePlan } from '@/lib/use-plan';
 import { isNativeApp } from '@/lib/native';
 import type { Feature } from '@/lib/plans';
+import QuickFind from './QuickFind';
 
 type Item = { href: string; label: string };
 export type Group = { id: string; icon: string; label: string; feature?: Feature; items: Item[] };
@@ -156,8 +157,9 @@ export default function TopNav() {
               <Link key={q.href} href={q.href} className={path.startsWith(q.href) ? 'active' : ''}>{q.label}</Link>
             ))}
           </nav>
+          <QuickFind />
           {!native && <Link href="/descargar" className="btn ghost hide-sm">Descargar app</Link>}
-          <Link href="/app/calculadora" className="brand brand-right" aria-label="Apk Price Value, ir al inicio">
+          <Link href="/app/panel" className="brand brand-right" aria-label="Apk Price Value, ir al inicio">
             <img src="/icons/icon-192.png" alt="" width={32} height={32} />
             <span className="brand-name">Apk <span>Price Value</span></span>
           </Link>

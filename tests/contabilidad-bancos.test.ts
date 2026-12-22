@@ -70,3 +70,26 @@ describe('pago de factura desde el banco', () => {
     expect(pickInvoice({ line_date: '2026-12-02', description: 'EVENTOS', amount: 120000 }, invs)).toBeNull();
   });
 });
+
+describe('formatos de extracto de bancos y billeteras', () => {
+  it('Bancolombia plano sin encabezado (AAAAMMDD, valor y saldo)', async () => {
+    const { mapStatement } = await import('@/lib/acc/bank-core');
+    const r = mapStatement([
+      ['1234567890', '001', '20261201', '-45000.00', 'PAGO PSE CLARO', '1955000.00'],
+      ['1234567890', '001', '20261203', '120000.00', 'TRANSFERENCIA DE LUCIA GOMEZ', '2075000.00'],
+    ]);
+    expect(r.rows).toEqual([
+      { line_date: '2026-12-01', description: 'PAGO PSE CLARO', reference: '', amount: -45000 },
+      { line_date: '2026-12-03', description: 'TRANSFERENCIA DE LUCIA GOMEZ', reference: '', amount: 120000 },
+    ]);
+  });
+  it('Nequi con mes en letras y hora', async () => {
+    const { mapStatement } = await import('@/lib/acc/bank-core');
+    const r = mapStatement([
+      ['Fecha del movimiento', 'Descripción', 'Valor'],
+      ['5 dic 2026', 'Recibiste de ANA RUIZ', '$ 80.000'],
+      ['06/12/2026 14:30', 'Pagaste en TIENDA', '-$ 12.500'],
+    ]);
+    expect(r.rows.map((x) => [x.line_date, x.amount])).toEqual([['2026-12-05', 80000], ['2026-12-06', -12500]]);
+  });
+});

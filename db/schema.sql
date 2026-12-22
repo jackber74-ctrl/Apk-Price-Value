@@ -620,7 +620,10 @@ ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS skip_third BOOLEAN NOT NULL DEFAU
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS supply_id INTEGER REFERENCES supplies(id) ON DELETE SET NULL;
 
--- ---------- Panel y alertas ----------
+-- ---------- Cobros: cómo le pagan al negocio (cuentas, Nequi, llave Bre-B); sale en los recordatorios de cobro.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS biz_pay_info TEXT NOT NULL DEFAULT '';
+
+-- Panel y alertas ----------
 -- Historial de precios de cada insumo: se guarda un registro cada vez que el precio cambia (para avisar cuando sube).
 CREATE TABLE IF NOT EXISTS supply_price_history (
   id          SERIAL PRIMARY KEY,

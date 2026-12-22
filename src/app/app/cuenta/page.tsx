@@ -10,7 +10,7 @@ import SubscriptionRow from '@/components/SubscriptionRow';
 import EInvoiceSettings from '@/components/EInvoiceSettings';
 import BackupPanel from '@/components/BackupPanel';
 
-type Profile = { name: string; logo: string | null; brand_color: string | null; biz_nit: string; biz_phone: string; biz_email: string; biz_address: string };
+type Profile = { name: string; logo: string | null; brand_color: string | null; biz_nit: string; biz_phone: string; biz_email: string; biz_address: string; biz_pay_info: string };
 
 type Account = {
   user: { email: string | null; name: string; created_at: string; accepted_terms_at: string | null; terms_version: string | null; has_password: boolean };
@@ -120,6 +120,10 @@ export default function Cuenta() {
             <div className="field"><label htmlFor="em">Correo del negocio</label><input id="em" value={prof.biz_email} onChange={(e) => setProf({ ...prof, biz_email: e.target.value })} /></div>
           </div>
           <div className="field"><label htmlFor="ad">Dirección</label><input id="ad" value={prof.biz_address} onChange={(e) => setProf({ ...prof, biz_address: e.target.value })} /></div>
+          <div className="field">
+            <label htmlFor="pay">Cómo te pagan (sale en los recordatorios de cobro)</label>
+            <textarea id="pay" rows={2} value={prof.biz_pay_info ?? ''} onChange={(e) => setProf({ ...prof, biz_pay_info: e.target.value })} placeholder="Ej.: Nequi 300 123 4567 · Bancolombia ahorros 123-456789-00 · Llave Bre-B @moranta" />
+          </div>
           <button type="button" onClick={saveProfile}>Guardar</button>
         </section>
       )}

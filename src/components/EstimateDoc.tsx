@@ -2,7 +2,7 @@ import { money } from '@/lib/format';
 import { DEFAULT_BRAND, isHex, readableOn, tint } from '@/lib/brand';
 import type { EstimateItem } from '@/lib/estimate';
 
-export type DocProfile = { name: string; logo: string | null; brand_color: string | null; biz_nit: string; biz_phone: string; biz_email: string; biz_address: string };
+export type DocProfile = { name: string; logo: string | null; brand_color: string | null; biz_nit: string; biz_phone: string; biz_email: string; biz_address: string; biz_pay_info?: string };
 type Customer = { name: string; doc: string; email: string; phone: string; address: string } | undefined;
 type Totals = { subtotal: number; discount: number; iva: number; total: number };
 type Doc = { number: string; title: string; issue_date: string; valid_days: number; items: EstimateItem[]; discount_pct: number; iva_pct: number; notes: string };

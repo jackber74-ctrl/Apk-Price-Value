@@ -8,7 +8,7 @@ import { netIncome, round2, todayCO } from './acc/core';
 import { ensureSetup, movements, syncInvoices } from './acc/server';
 import { upcoming, type Reminder } from './acc/auto';
 import { listItems, normName } from './acc/inventory';
-import { breakEvenSales, lastMonths, marginAlerts, pct, realMargin, type Alert, type MarginRow } from './panel-core';
+import { breakEvenSales, insights, lastMonths, marginAlerts, pct, realMargin, type Alert, type Insight, type MarginRow, type SetupStep } from './panel-core';
 
 export type Panel = {
   today: string;
@@ -23,6 +23,8 @@ export type Panel = {
   margenes: MarginRow[];
   alertas: Alert[];
   vencimientos: Reminder[];
+  comoVoy: Insight[];
+  pasos: SetupStep[];
 };
 
 async function advancedData(uid: number): Promise<AdvancedData> {
@@ -115,11 +117,11 @@ export async function buildPanel(uid: number): Promise<Panel> {
      FROM estimates e WHERE user_id = $1 AND NOT EXISTS (SELECT 1 FROM sales_invoices s WHERE s.estimate_id = e.id AND s.status <> 'Anulada')`, [uid]);
 
   // ---------- Margen planeado contra margen real ----------
-  const sold = new Map<string, { units: number; revenue: number }>();
+  const sold = new Map<string, { units: number; revenue: number; name: string }>();
   for (const inv of live.filter((i) => i.issue_date >= yearStart)) {
     for (const it of inv.items ?? []) {
       const k = normName(it.name);
-      const cur = sold.get(k) ?? { units: 0, revenue: 0 };
+      const cur = sold.get(k) ?? { units: 0, revenue: 0, name: it.name };
       cur.units += Number(it.qty) || 0;
       cur.revenue += (Number(it.qty) || 0) * (Number(it.price) || 0);
       sold.set(k, cur);
@@ -179,7 +181,49 @@ export async function buildPanel(uid: number): Promise<Panel> {
   }
   alertas.sort((a, b) => (a.level === b.level ? 0 : a.level === 'alta' ? -1 : 1));
 
+  // ---------- ¿Cómo voy? ----------
+  const byCustomer = (rows: typeof live, f: (i: (typeof live)[number]) => number) => {
+    const m = new Map<string, number>();
+    for (const i of rows) if (i.customer) m.set(i.customer, (m.get(i.customer) ?? 0) + f(i));
+    const [name, v] = [...m.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
+    return name ? { name, v: round2(v!) } : null;
+  };
+  const deudor = byCustomer(overdue, (i) => i.total - i.paid);
+  const mejor = byCustomer(live.filter((i) => i.issue_date >= yearStart), (i) => i.total);
+  const topSold = [...sold.values()].sort((a, b) => b.revenue - a.revenue)[0];
+  const worst = computed.filter((c) => c.p.current_price && c.realMargin < c.margin - 0.01).sort((a, b) => (a.realMargin - a.margin) - (b.realMargin - b.margin))[0];
+  const comoVoy = insights({
+    today, ventasMes, ventasMesPasado: monthRows[monthRows.length - 2]?.ventas ?? 0, equilibrio: equilibrioVentas,
+    cartera: cartera.total, vencido: cartera.vencido, topDeudor: deudor && { name: deudor.name, saldo: deudor.v }, caja, porPagar: porPagar?.total ?? null,
+    topCliente: mejor && { name: mejor.name, total: mejor.v }, topProducto: topSold ? { name: topSold.name, revenue: topSold.revenue } : null,
+    peorMargen: worst ? { name: worst.p.name, atCurrent: worst.realMargin, planned: worst.margin } : null,
+  });
+
+  // ---------- Primeros pasos ----------
+  const [cnt] = await query<Record<string, number | string>>(
+    `SELECT u.name, u.biz_nit, u.biz_pay_info, (u.logo IS NOT NULL) AS logo,
+       (SELECT COUNT(*) FROM fixed_costs WHERE user_id = $1)::int AS fijos, (SELECT COUNT(*) FROM quotes WHERE user_id = $1)::int AS calculos,
+       (SELECT COUNT(*) FROM customers WHERE user_id = $1)::int AS clientes, (SELECT COUNT(*) FROM estimates WHERE user_id = $1)::int AS cotizaciones,
+       (SELECT COUNT(*) FROM sales_invoices WHERE user_id = $1)::int AS facturas,
+       (SELECT COUNT(*) FROM acc_bank_lines WHERE user_id = $1)::int AS extractos, (SELECT COUNT(*) FROM acc_purchases WHERE user_id = $1)::int AS compras
+     FROM users u WHERE u.id = $1`, [uid]);
+  const pasos: SetupStep[] = [
+    { id: 'negocio', title: 'Datos de tu negocio', done: !!(cnt.name && cnt.biz_nit), href: '/app/cuenta', hint: 'Nombre y NIT o cédula: salen en cotizaciones y facturas.' },
+    { id: 'logo', title: 'Tu logo', done: !!cnt.logo, href: '/app/cuenta', hint: 'Tus documentos salen con tu marca y tus colores.' },
+    { id: 'pagos', title: 'Cómo te pagan', done: !!String(cnt.biz_pay_info ?? '').trim(), href: '/app/cuenta', hint: 'Nequi, cuenta o llave Bre-B: van en los cobros por WhatsApp.' },
+    { id: 'fijos', title: 'Tus gastos fijos', done: Number(cnt.fijos) > 0, href: '/app/calculadora', hint: 'Arriendo, servicios, internet… para precios reales y el punto de equilibrio.' },
+    { id: 'calculo', title: 'Tu primer precio calculado', done: Number(cnt.calculos) > 0, href: '/app/calculadora', hint: 'Costos + margen = el precio que te deja ganancia.' },
+    { id: 'cliente', title: 'Tu primer cliente', done: Number(cnt.clientes) > 0, href: '/app/clientes?nuevo=1', hint: 'O tráelos todos de Excel.' },
+    { id: 'cotizacion', title: 'Tu primera cotización', done: Number(cnt.cotizaciones) > 0, href: '/app/cotizador?nueva=1', hint: 'Con tu logo, lista para enviar.' },
+    { id: 'factura', title: 'Tu primera factura', done: Number(cnt.facturas) > 0, href: '/app/facturacion?nueva=1', hint: 'Se contabiliza sola.' },
+    ...(accounting ? [
+      { id: 'compra', title: 'Tu primera compra o gasto', done: Number(cnt.compras) > 0, href: '/app/contabilidad/compras?nueva=1', hint: 'La app calcula IVA y retenciones.' },
+      { id: 'banco', title: 'Tu primer extracto del banco', done: Number(cnt.extractos) > 0, href: '/app/contabilidad/bancos', hint: 'Bancolombia, Nequi, Daviplata…: la app concilia sola.' },
+    ] : []),
+  ];
+
   return {
+    comoVoy, pasos,
     today, accounting, months: monthRows, ventasMes, ventasAno, utilidadMes, utilidadAno, caja, cartera, porPagar,
     equilibrio: { fijosMes, ratio, ventas: equilibrioVentas, fuente, avance: equilibrioVentas ? ventasMes / equilibrioVentas : null },
     cotizaciones: { abiertas: est.abiertas, valor: round2(est.valor), aprobadas: est.aprobadas, valorAprobadas: round2(est.valor_aprobadas) },

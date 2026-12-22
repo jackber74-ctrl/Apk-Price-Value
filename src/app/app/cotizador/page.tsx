@@ -78,6 +78,8 @@ function Cotizador() {
         } else if (Number(params.get('cliente'))) {
           const cust = c.find((x) => x.id === Number(params.get('cliente')));
           if (cust) setDraft({ ...newDraft(), customer_id: cust.id });
+        } else if (params.get('nueva')) {
+          setDraft(newDraft());
         }
       })
       .catch((e) => setMsg(e.message))

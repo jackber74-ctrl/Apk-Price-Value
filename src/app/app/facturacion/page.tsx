@@ -11,6 +11,7 @@ import type { DocProfile } from '@/components/EstimateDoc';
 import SalesInvoiceDoc from '@/components/SalesInvoiceDoc';
 import DianExportPanel from '@/components/DianExportPanel';
 import DocTrail from '@/components/DocTrail';
+import { mailLink, reminderText, waLink, waNumber } from '@/lib/collect';
 import {
   PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, invoiceProblem, invoiceTotals,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type Regime, type SalesInvoice,
@@ -109,6 +110,8 @@ function Facturacion() {
         } else if (Number(params.get('cliente'))) {
           const cust = c.find((x) => x.id === Number(params.get('cliente')));
           if (cust) setDraft(newDraft(inv.config, { customer_id: cust.id, customer: fromCustomer(cust) }));
+        } else if (params.get('nueva')) {
+          setDraft(newDraft(inv.config));
         }
       })
       .catch((e) => setMsg(e.message))
@@ -287,6 +290,20 @@ function Facturacion() {
         <div className="row no-print" style={{ marginBottom: 4 }}>
           <button type="button" onClick={() => printAs(`Factura ${opened.number}`)}>Imprimir / PDF</button>
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => registerPayment(opened)}>Registrar abono</button>}
+          {opened.status === 'Emitida' && (() => {
+            const text = reminderText({ customer: opened.customer.name, business: profile?.name ?? '', payInfo: profile?.biz_pay_info, today: today(),
+              inv: { number: opened.number, issue_date: String(opened.issue_date), due_date: String(opened.due_date), total: Number(opened.total), paid: Number(opened.paid) } });
+            const saved = customers.find((c) => c.id === opened.customer_id);
+            const phone = waNumber(opened.customer.phone) ? opened.customer.phone : saved?.phone ?? '';
+            const email = opened.customer.email || saved?.email || '';
+            return (
+              <>
+                <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={waLink(phone, text)}
+                  title={waNumber(phone) ? 'Abre WhatsApp con el mensaje listo' : 'El cliente no tiene celular guardado: WhatsApp te deja elegir el contacto'}>Cobrar por WhatsApp</a>
+                {email && <a className="btn ghost" href={mailLink(email, `Factura ${opened.number}`, text)}>Cobrar por correo</a>}
+              </>
+            );
+          })()}
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Pagada')}>Marcar pagada</button>}
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
           {opened.status !== 'Anulada' && <button type="button" className="ghost" onClick={() => correct(opened)}>Corregir</button>}

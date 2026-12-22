@@ -66,3 +66,10 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - Al emitir una factura, el cliente escrito queda guardado o actualizado en Mis clientes (mismo documento sin puntos, o mismo nombre sin documento). Un campo vacío no borra el dato guardado. El consumidor final no se guarda.
 - «Corregir» factura: abre una copia editable; al emitir sale con número nuevo y la original queda anulada con el motivo (la contabilidad hace la NC y pasa los abonos a la nueva). No se reescribe una factura emitida, para no romper la numeración ni los libros.
 - «Corregir» compra (solo sin pagos): se registra la nueva y la anterior se anula con su comprobante e inventario.
+
+## Más fácil que Siigo (diciembre 2026)
+
+- Panel: «¿Cómo voy?» (frases simples desde los números del panel, `insights` en panel-core) y «Primeros pasos» (8 a 10 pasos, se puede ocultar).
+- Cobros: `src/lib/collect.ts` arma el recordatorio de una factura y el estado de cuenta para WhatsApp (wa.me) o correo; usa `users.biz_pay_info` («Cómo te pagan» en Mi cuenta).
+- Buscador global (botón Buscar o Ctrl+K, `QuickFind` + `/api/buscar`): acciones rápidas y datos de clientes, facturas, cotizaciones, cálculos, productos, insumos, compras, terceros y cuentas. `?nueva=1` / `?nuevo=1` abren el formulario vacío.
+- Extractos: sin encabezado (columnas adivinadas por contenido, `guessStatement`), fechas AAAAMMDD, con hora o con mes en letras.

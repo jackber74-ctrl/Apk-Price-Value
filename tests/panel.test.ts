@@ -26,3 +26,20 @@ describe('panel financiero', () => {
     expect(a[0].level).toBe('media');
   });
 });
+
+import { insights } from '@/lib/panel-core';
+describe('¿cómo voy?', () => {
+  it('proyecta el mes, el equilibrio y la cartera', () => {
+    const r = insights({
+      today: '2026-12-10', ventasMes: 1_000_000, ventasMesPasado: 2_000_000, equilibrio: 2_500_000,
+      cartera: 300_000, vencido: 100_000, topDeudor: { name: 'Ana', saldo: 100_000 }, caja: 50_000, porPagar: 200_000,
+      topCliente: { name: 'Ana', total: 900_000 }, topProducto: null, peorMargen: null,
+    });
+    const t = r.map((x) => x.text).join('\n');
+    expect(t).toContain('unos $ 3.100.000');
+    expect(t).toContain('55 % más');
+    expect(t).toContain('hacia el día 25');
+    expect(t).toContain('$ 100.000 vencidos');
+    expect(t).toContain('te faltan $ 150.000');
+  });
+});
