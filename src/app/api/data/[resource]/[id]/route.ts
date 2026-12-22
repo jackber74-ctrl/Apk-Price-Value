@@ -28,6 +28,8 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
   const cols = Object.keys(row);
   if (!cols.length) return jsonError('No hay cambios.');
+  // Si cambia el precio de un insumo, queda en el historial (sirve para avisar cuando sube y baja tu margen).
+  const [before] = res.table === 'supplies' && 'price' in row ? await query<{ price: number }>('SELECT price FROM supplies WHERE id = $1 AND user_id = $2', [id, uid]) : [];
   const sets = cols.map((c, i) => `${c} = $${i + 3}`).join(', ');
   const [updated] = await query(`UPDATE ${res.table} SET ${sets} WHERE id = $1 AND user_id = $2 RETURNING *`, [
     id,
@@ -35,6 +37,8 @@ export async function PUT(req: Request, ctx: Ctx) {
     ...cols.map((c) => row[c]),
   ]);
   if (!updated) return jsonError('No encontrado.', 404);
+  if (before && Number(before.price) !== Number(updated.price))
+    await query('INSERT INTO supply_price_history (user_id, supply_id, old_price, new_price) VALUES ($1, $2, $3, $4)', [uid, id, before.price, updated.price]);
   if (PERSON_TABLES.includes(res.table)) await propagatePerson(uid, res.table, id);
   return NextResponse.json({ row: updated });
 }

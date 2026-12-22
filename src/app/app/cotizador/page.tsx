@@ -32,6 +32,8 @@ function Cotizador() {
   const params = useSearchParams();
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [q, setQ] = useState('');
+  const [statusF, setStatusF] = useState('');
   const [calcs, setCalcs] = useState<Calc[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -73,6 +75,11 @@ function Cotizador() {
         } else if (open) {
           const found = e.find((x) => x.id === open);
           if (found) setDraft(found);
+        } else if (Number(params.get('cliente'))) {
+          const cust = c.find((x) => x.id === Number(params.get('cliente')));
+          if (cust) setDraft({ ...newDraft(), customer_id: cust.id });
+        } else if (params.get('nueva')) {
+          setDraft(newDraft());
         }
       })
       .catch((e) => setMsg(e.message))
@@ -346,7 +353,16 @@ function Cotizador() {
       <section className="card">
         <h2>Mis cotizaciones</h2>
         {estimates.length === 0 && <p className="muted small">Aún no tienes cotizaciones. Crea una nueva o envía un cálculo desde la calculadora.</p>}
-        {estimates.map((e) => (
+        {estimates.length > 0 && (
+          <div className="row" style={{ marginBottom: 8 }}>
+            <input aria-label="Buscar cotización" placeholder="Buscar por número, título o cliente" value={q} onChange={(ev) => setQ(ev.target.value)} />
+            <select aria-label="Filtrar por estado" className="shrink" value={statusF} onChange={(ev) => setStatusF(ev.target.value)}>
+              <option value="">Todos los estados</option>
+              {STATUSES.map((st) => <option key={st}>{st}</option>)}
+            </select>
+          </div>
+        )}
+        {estimates.filter((e) => (!statusF || e.status === statusF) && (!q.trim() || `${e.number} ${e.title} ${customerName(e.customer_id)}`.toLowerCase().includes(q.trim().toLowerCase()))).map((e) => (
           <div className="check-row" key={e.id}>
             <button type="button" className="ghost grow" style={{ textAlign: 'left' }} onClick={() => { setDraft(e); setMsg(''); setBilling(false); }}>
               <strong>{e.number}</strong> {e.title && `· ${e.title} `}<span className="muted small">· {customerName(e.customer_id)}</span>
@@ -361,6 +377,7 @@ function Cotizador() {
       </section>
 
       <h2 style={{ marginTop: 24 }}>Mis clientes</h2>
+      <p className="muted small">Para ver la ficha completa de cada cliente, con sus cotizaciones, facturas y lo que te debe, entra a <Link href="/app/clientes">Clientes</Link>.</p>
       <CrudTable<Customer>
         resource="customers"
         rows={customers}

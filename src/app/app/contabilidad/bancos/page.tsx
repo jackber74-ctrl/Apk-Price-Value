@@ -60,8 +60,13 @@ export default function Bancos() {
     if (!preview) return;
     setBusy(true);
     try {
-      const r = await api<{ created: number; duplicates: number; auto: number }>('/api/contabilidad/bancos', { method: 'POST', body: { accion: 'importar', cuenta, tabla: preview.table } });
-      setMsg(`Importados ${r.created} movimientos${r.duplicates ? ` (${r.duplicates} ya estaban)` : ''}${r.auto ? `; ${r.auto} se contabilizaron solos con tus reglas` : ''}.`);
+      const r = await api<{ created: number; duplicates: number; auto: number; enLibros: number; facturas: number }>('/api/contabilidad/bancos', { method: 'POST', body: { accion: 'importar', cuenta, tabla: preview.table } });
+      const solos = [
+        r.auto ? `${r.auto} con tus reglas` : '',
+        r.enLibros ? `${r.enLibros} que ya estaban en libros` : '',
+        r.facturas ? `${r.facturas} pago(s) de facturas (quedaron abonados en la factura)` : '',
+      ].filter(Boolean);
+      setMsg(`Importados ${r.created} movimientos${r.duplicates ? ` (${r.duplicates} ya estaban)` : ''}.${solos.length ? ` Se conciliaron solos: ${solos.join(', ')}.` : ''}`);
       setPreview(null);
       load(); loadRecon();
     } catch (e) {
@@ -83,6 +88,7 @@ export default function Bancos() {
   }
   function accept(l: BankLine, s: Suggestion) {
     if (s.kind === 'match') act(l.id, { accion: 'conciliar', linea: s.line_id });
+    else if (s.kind === 'invoice') act(l.id, { accion: 'pagar-factura', factura: s.invoice_id });
     else act(l.id, { accion: 'contabilizar', account_code: s.account_code, third_id: s.third_id, cost_center_id: s.kind === 'rule' ? s.cost_center_id : null, rule_id: s.kind === 'rule' ? s.rule_id : undefined });
   }
   async function applyAll() {
@@ -101,6 +107,7 @@ export default function Bancos() {
   const nSug = Object.keys(data.suggestions).length;
   const sugText = (s: Suggestion) =>
     s.kind === 'match' ? `Ya está en libros: ${s.number} · ${s.description}` :
+    s.kind === 'invoice' ? `Pago de la factura ${s.number}${s.customer ? ` de ${s.customer}` : ''}` :
     s.kind === 'rule' ? `Regla «${s.rule_name}» → ${s.account_code} ${names.get(s.account_code) ?? ''}` :
     `Como «${s.from.slice(0, 30)}» → ${s.account_code} ${names.get(s.account_code) ?? ''}`;
 
@@ -195,7 +202,7 @@ export default function Bancos() {
                     {l.status === 'pendiente' && s && <button type="button" className="shrink" onClick={() => accept(l, s)}>Aceptar</button>}{' '}
                     {l.status === 'pendiente' && (
                       <button type="button" className="ghost" onClick={() => setEdit({
-                        id: l.id, account_code: s && s.kind !== 'match' ? s.account_code : '', third_id: s && s.kind !== 'match' && s.third_id ? String(s.third_id) : '', cost_center_id: '',
+                        id: l.id, account_code: s && (s.kind === 'rule' || s.kind === 'learned') ? s.account_code : '', third_id: s && (s.kind === 'rule' || s.kind === 'learned') && s.third_id ? String(s.third_id) : '', cost_center_id: '',
                         rule: !s, keyword: data.keywords[l.id] ?? '', auto: false,
                       })}>Contabilizar…</button>
                     )}{' '}

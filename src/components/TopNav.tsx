@@ -6,12 +6,18 @@ import { api } from '@/lib/client';
 import { usePlan } from '@/lib/use-plan';
 import { isNativeApp } from '@/lib/native';
 import type { Feature } from '@/lib/plans';
+import QuickFind from './QuickFind';
+import { ROLE_INFO, roleSections, type Role } from '@/lib/team-core';
 
 type Item = { href: string; label: string };
 export type Group = { id: string; icon: string; label: string; feature?: Feature; items: Item[] };
 
 /** Todas las opciones de la plataforma, agrupadas. */
 export const GROUPS: Group[] = [
+  {
+    id: 'inicio', icon: '📊', label: 'Inicio',
+    items: [{ href: '/app/panel', label: 'Panel financiero' }, { href: '/app/asistente', label: 'Asistente contable' }],
+  },
   {
     id: 'precios', icon: '🧮', label: 'Precios',
     items: [
@@ -22,6 +28,8 @@ export const GROUPS: Group[] = [
   {
     id: 'ventas', icon: '🧾', label: 'Ventas', feature: 'save',
     items: [
+      { href: '/app/pos', label: 'Punto de venta' },
+      { href: '/app/clientes', label: 'Clientes' },
       { href: '/app/cotizador', label: 'Cotizador' },
       { href: '/app/facturacion', label: 'Facturación' },
     ],
@@ -44,15 +52,25 @@ export const GROUPS: Group[] = [
       { href: '/app/contabilidad', label: 'Resumen' },
       { href: '/app/contabilidad/comprobantes', label: 'Comprobantes' },
       { href: '/app/contabilidad/compras', label: 'Compras y gastos' },
+      { href: '/app/contabilidad/soporte', label: 'Documento soporte' },
       { href: '/app/contabilidad/bancos', label: 'Bancos' },
       { href: '/app/contabilidad/inventario', label: 'Inventario' },
       { href: '/app/contabilidad/informes', label: 'Informes' },
+      { href: '/app/contabilidad/revision', label: 'Revisión y cierre' },
       { href: '/app/contabilidad/cuentas', label: 'Plan de cuentas' },
       { href: '/app/contabilidad/terceros', label: 'Terceros y centros de costo' },
       { href: '/app/contabilidad/importar', label: 'Importar' },
       { href: '/app/contabilidad/impuestos', label: 'Impuestos' },
       { href: '/app/contabilidad/calendario', label: 'Calendario' },
       { href: '/app/contabilidad/automatizacion', label: 'Automatización' },
+    ],
+  },
+  {
+    id: 'personal', icon: '👥', label: 'Nómina y equipo', feature: 'save',
+    items: [
+      { href: '/app/nomina', label: 'Nómina' },
+      { href: '/app/equipo', label: 'Mi equipo' },
+      { href: '/app/actividad', label: 'Historial de cambios' },
     ],
   },
   {
@@ -67,6 +85,7 @@ export const GROUPS: Group[] = [
 
 /** Atajos que se ven siempre: arriba en computador, abajo en el celular. */
 const QUICK: (Item & { icon: string })[] = [
+  { href: '/app/panel', label: 'Inicio', icon: '📊' },
   { href: '/app/calculadora', label: 'Calcular', icon: '🧮' },
   { href: '/app/cotizador', label: 'Cotizar', icon: '📝' },
   { href: '/app/facturacion', label: 'Facturar', icon: '🧾' },
@@ -83,6 +102,9 @@ function groupOf(path: string) {
   return GROUPS.find((g) => g.items.some((i) => path === i.href || path.startsWith(i.href + '/')))?.id;
 }
 
+type Biz = { owner_id: number; business: string; role: Role | null };
+type TeamInfo = { own: Biz; others: Biz[]; current: Biz; gone: boolean };
+
 export default function TopNav() {
   const path = usePathname();
   const plan = usePlan();
@@ -94,6 +116,19 @@ export default function TopNav() {
   const title = GROUPS.flatMap((g) => g.items).find((i) => isActive(path, i.href))?.label ?? 'Apk Price Value';
 
   useEffect(() => setNative(isNativeApp()), []);
+  const [team, setTeam] = useState<TeamInfo | null>(null);
+  useEffect(() => {
+    api<TeamInfo>('/api/equipo').then(setTeam).catch(() => {});
+  }, []);
+  async function switchBiz(owner: number) {
+    await api('/api/equipo', { method: 'POST', body: { accion: 'cambiar', negocio: owner } }).catch(() => {});
+    const role = team?.others.find((o) => o.owner_id === owner)?.role;
+    window.location.href = role === 'vendedor' ? '/app/pos' : '/app/panel';
+  }
+  const allowed = roleSections(team?.current.role ?? null);
+  const can = (href: string) => !allowed || allowed.some((a) => href === a || href.startsWith(`${a}/`)) || href === '/planes' || href === '/descargar';
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.href)) })).filter((g) => g.items.length);
+  const quick = QUICK.filter((q) => can(q.href));
   // Al cambiar de pantalla se cierra el menú y se despliega el grupo de la pantalla actual.
   useEffect(() => {
     setOpen(false);
@@ -144,14 +179,15 @@ export default function TopNav() {
           <button type="button" className="menu-btn" aria-label="Abrir menú" aria-expanded={open} onClick={() => setOpen(true)}>
             <span /><span /><span />
           </button>
-          <span className="topbar-title">{title}</span>
+          <span className="topbar-title">{title}{team && team.current.owner_id !== team.own.owner_id && <span className="biz-chip"> · {team.current.business}</span>}</span>
           <nav className="nav quick-top">
-            {QUICK.map((q) => (
+            {quick.map((q) => (
               <Link key={q.href} href={q.href} className={path.startsWith(q.href) ? 'active' : ''}>{q.label}</Link>
             ))}
           </nav>
+          <QuickFind />
           {!native && <Link href="/descargar" className="btn ghost hide-sm">Descargar app</Link>}
-          <Link href="/app/calculadora" className="brand brand-right" aria-label="Apk Price Value, ir al inicio">
+          <Link href="/app/panel" className="brand brand-right" aria-label="Apk Price Value, ir al inicio">
             <img src="/icons/icon-192.png" alt="" width={32} height={32} />
             <span className="brand-name">Apk <span>Price Value</span></span>
           </Link>
@@ -164,9 +200,18 @@ export default function TopNav() {
           <span className="brand">Apk <span>Price Value</span></span>
           <button type="button" className="ghost drawer-close" aria-label="Cerrar menú" onClick={() => setOpen(false)}>✕</button>
         </div>
+        {team && (team.others.length > 0 || team.gone) && (
+          <div className="biz-switch">
+            <label htmlFor="biz" className="muted small">Negocio</label>
+            <select id="biz" value={team.gone ? team.own.owner_id : team.current.owner_id} onChange={(e) => switchBiz(Number(e.target.value))}>
+              <option value={team.own.owner_id}>{team.own.business} (el mío)</option>
+              {team.others.map((o) => <option key={o.owner_id} value={o.owner_id}>{o.business} · {o.role ? ROLE_INFO[o.role].label : ''}</option>)}
+            </select>
+          </div>
+        )}
         <p className="muted small drawer-hint">¿Qué quieres hacer?</p>
         <nav className="drawer-groups">
-          {GROUPS.map((g) => {
+          {groups.map((g) => {
             const isOpen = !!expanded[g.id];
             return (
               <section key={g.id} className={`dgroup ${g.id === current ? 'current' : ''}`}>
@@ -190,8 +235,8 @@ export default function TopNav() {
         <button type="button" className="ghost drawer-logout" onClick={logout}>Cerrar sesión</button>
       </aside>
 
-      <nav className="bottom-bar no-print" aria-label="Accesos rápidos">
-        {QUICK.map((q) => (
+      <nav className="bottom-bar no-print" aria-label="Accesos rápidos" style={{ gridTemplateColumns: `repeat(${quick.length + 1}, 1fr)` }}>
+        {quick.map((q) => (
           <Link key={q.href} href={q.href} className={path.startsWith(q.href) ? 'active' : ''}>
             <span aria-hidden="true">{q.icon}</span>{q.label}
           </Link>

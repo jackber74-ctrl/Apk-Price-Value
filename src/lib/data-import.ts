@@ -81,6 +81,9 @@ export async function importSupplies(uid: number, rows: SupplyImport[], dry: boo
     }
     const date = r.price_date ?? new Date().toISOString().slice(0, 10);
     if (id) {
+      const [prev] = await query<{ price: number }>('SELECT price FROM supplies WHERE id = $1 AND user_id = $2', [id, uid]);
+      if (prev && Number(prev.price) !== r.price)
+        await query('INSERT INTO supply_price_history (user_id, supply_id, old_price, new_price) VALUES ($1, $2, $3, $4)', [uid, id, prev.price, r.price]);
       await query(
         `UPDATE supplies SET category = COALESCE(NULLIF($3, ''), category), supplier_id = COALESCE($4, supplier_id), presentation = COALESCE(NULLIF($5, ''), presentation),
            qty = $6, unit = $7, price = $8, iva_pct = $9, waste_pct = $10, url = COALESCE(NULLIF($11, ''), url), price_date = $12 WHERE id = $1 AND user_id = $2`,

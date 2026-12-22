@@ -153,14 +153,25 @@ export function parseDate(v: unknown): string | null {
   if (!s) return null;
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s);
   if (m) return iso(+m[1], +m[2], +m[3]);
-  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(s);
+  // Con o sin hora al final: 05/12/2026, 05-12-26, 05/12/2026 14:30.
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?\s*(?:[ap]\.?\s?m\.?)?)?$/i.exec(s);
   if (m) return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  // AAAAMMDD, como en los archivos planos de Bancolombia.
+  m = /^(20\d{2})(\d{2})(\d{2})$/.exec(s);
+  if (m) return iso(+m[1], +m[2], +m[3]);
+  // 5 dic 2026, 05-dic-2026, 5 de diciembre de 2026 (Nequi, Daviplata).
+  m = /^(\d{1,2})(?:\s+de)?[\s/.-]+([a-záéíóú]{3,})\.?(?:\s+de)?[\s/.-]+(\d{2,4})/i.exec(s);
+  if (m) {
+    const mo = MONTHS.findIndex((x) => m![2].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').startsWith(x)) + 1;
+    if (mo > 0) return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], mo, +m[1]);
+  }
   if (/^\d{5}(\.\d+)?$/.test(s)) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(s)) * 86400000);
     return d.toISOString().slice(0, 10);
   }
   return null;
 }
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 function iso(y: number, mo: number, d: number) {
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 1900 || y > 2200) return null;
   const dt = new Date(Date.UTC(y, mo - 1, d));

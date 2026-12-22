@@ -135,7 +135,7 @@ export default function AuthForm({ mode }: { mode: 'login' | 'registro' }) {
           </button>
         </form>
         <p className="small" style={{ marginTop: 14, marginBottom: 0 }}>
-          {mode === 'login' ? <>¿No tienes cuenta? <Link href="/registro">Créala aquí</Link></> : <>¿Ya tienes cuenta? <Link href="/login">Inicia sesión</Link></>}
+          {mode === 'login' ? <>¿No tienes cuenta? <Link href={next ? `/registro?next=${encodeURIComponent(next)}` : '/registro'}>Créala aquí</Link></> : <>¿Ya tienes cuenta? <Link href={next ? `/login?next=${encodeURIComponent(next)}` : '/login'}>Inicia sesión</Link></>}
         </p>
       </div>
     </main>

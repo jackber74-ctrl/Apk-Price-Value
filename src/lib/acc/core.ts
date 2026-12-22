@@ -16,9 +16,10 @@ export const ENTRY_TYPES: Record<string, string> = {
   NC: 'Nota crédito / anulación',
   AP: 'Saldos iniciales',
   CR: 'Cierre del ejercicio',
+  NE: 'Nómina',
 };
 /** Orígenes de comprobantes que crea la app: solo se corrigen desde su origen (factura, compra, banco…). */
-export const AUTO_SOURCES = ['factura', 'pago', 'factura-anulada', 'compra', 'pago-compra', 'banco', 'cierre', 'inventario'];
+export const AUTO_SOURCES = ['factura', 'pago', 'factura-anulada', 'compra', 'pago-compra', 'banco', 'cierre', 'inventario', 'nomina'];
 
 /** Tipos que la persona puede crear a mano (FV, RC y NC los crea la automatización de facturas). */
 export const MANUAL_TYPES = ['CC', 'CI', 'CE', 'FC', 'AP'] as const;

@@ -2,24 +2,10 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { requireUser } from '@/lib/auth';
 import { DEFAULT_SETTINGS, type Settings } from '@/lib/pricing';
+import { normalizeSettings } from '@/lib/settings-server';
 
 const KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
-
-function normalize(row: Record<string, unknown> | undefined): Settings {
-  const out = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
-  if (!row) return out as Settings;
-  for (const k of KEYS) {
-    const d = DEFAULT_SETTINGS[k];
-    const v = row[k];
-    if (v == null || v === '') continue;
-    if (typeof d === 'number') {
-      const x = Number(v);
-      if (Number.isFinite(x)) out[k] = x;
-    } else if (typeof d === 'boolean') out[k] = v === true || v === 'true';
-    else out[k] = String(v).slice(0, 200);
-  }
-  return out as Settings;
-}
+const normalize = normalizeSettings;
 
 export async function GET() {
   const uid = await requireUser();

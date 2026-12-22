@@ -7,6 +7,7 @@ import type { Account } from '@/lib/acc/core';
 import { parseAmount } from '@/lib/acc/io';
 import { downloadXlsx } from '@/lib/acc/download';
 import DocTrail from '@/components/DocTrail';
+import Attachments from '@/components/Attachments';
 import type { Purchase } from '@/lib/acc/purchases';
 import { PERSON_TYPES, WH_CONCEPTS, agingBucket, purchaseTotals, suggestConcept, type PersonType, type TaxSettings } from '@/lib/acc/tax';
 
@@ -32,12 +33,24 @@ export default function Compras() {
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<InvItem[]>([]);
   const [trailId, setTrailId] = useState<number | null>(null);
+  const [replaces, setReplaces] = useState<Purchase | null>(null);
+  const [why, setWhy] = useState<Record<string, string>>({});
+
+  /** Al escribir el detalle de un gasto sin cuenta, la app propone la cuenta (lo que ya usaste o las palabras conocidas). */
+  async function suggest(l: Line) {
+    if (l.account || l.item_id || l.description.trim().length < 3) return;
+    const r = await api<{ code: string | null; name?: string; why?: string }>(`/api/contabilidad/sugerir-cuenta?texto=${encodeURIComponent(l.description)}&tercero=${form.third_id}`).catch(() => null);
+    if (!r?.code) return;
+    setLines((ls) => ls.map((x) => (x.key === l.key && !x.account ? { ...x, account: r.code!, concept: '' } : x)));
+    setWhy((w) => ({ ...w, [l.key]: `Sugerida: ${r.why}` }));
+  }
 
   const load = () => api<{ rows: Purchase[] }>('/api/contabilidad/compras').then((d) => setRows(d.rows)).catch((e) => setError(e.message));
   useEffect(() => {
     load();
     const linked = Number(new URLSearchParams(window.location.search).get('id'));
     if (linked > 0) { setTrailId(linked); setFilter('todas'); }
+    if (new URLSearchParams(window.location.search).get('nueva')) setOpen(true);
     list<Third>('acc_thirds').then(setThirds).catch(() => {});
     api<{ rows: Account[] }>('/api/contabilidad/cuentas').then((d) => setAccounts(d.rows)).catch(() => {});
     api<{ rows: InvItem[] }>('/api/contabilidad/inventario').then((d) => setItems(d.rows.filter((i) => i.active))).catch(() => {});
@@ -66,8 +79,9 @@ export default function Compras() {
         ...form, credit_days: Number(form.credit_days) || 0,
         lines: lines.map((l) => ({ account: l.account, description: l.description, base: Math.abs(parseAmount(l.base)), iva_pct: parseFloat(l.iva_pct) || 0, concept: l.concept || suggestConcept(l.account), item_id: l.item_id || null, qty: l.item_id ? Math.abs(parseAmount(l.qty)) : 0 })),
       };
-      const r = await api<{ id: number; calc: { total: number } }>('/api/contabilidad/compras', { method: 'POST', body });
-      setMsg(`Compra registrada. Total a pagar al proveedor: ${money(r.calc.total)}. El comprobante quedó en Comprobantes.`);
+      const r = await api<{ id: number; calc: { total: number } }>('/api/contabilidad/compras', { method: 'POST', body: { ...body, replaces_id: replaces?.id ?? null } });
+      setMsg(`${replaces ? `Compra corregida (la anterior quedó anulada). ` : 'Compra registrada. '}Total a pagar al proveedor: ${money(r.calc.total)}. El comprobante quedó en Comprobantes.`);
+      setReplaces(null);
       setForm({ ...blankForm(), retefuente: form.retefuente, reteica: form.reteica });
       setLines([blankLine()]);
       setOpen(false);
@@ -90,6 +104,31 @@ export default function Compras() {
       load();
     } catch (e) {
       setError((e as Error).message);
+    }
+  }
+  /** Corregir: abre la compra en el formulario; al guardar se registra la nueva y la anterior queda anulada. */
+  function correct(p: Purchase) {
+    const days = Math.max(0, Math.round((Date.parse(String(p.due_date).slice(0, 10)) - Date.parse(String(p.doc_date).slice(0, 10))) / 86400000));
+    setForm({
+      ...blankForm(), third_id: p.third_id ? String(p.third_id) : '', number: p.number, doc_date: String(p.doc_date).slice(0, 10), credit_days: String(days),
+      notes: p.notes,
+      retefuente: Number(p.retefuente) > 0, reteiva: Number(p.reteiva) > 0, reteica: Number(p.reteica) > 0,
+    });
+    setLines(p.lines.length ? p.lines.map((l) => ({
+      key: k(), account: l.account, description: l.description, base: String(l.base), iva_pct: String(l.iva_pct ?? 0), concept: l.concept ?? '',
+      item_id: l.item_id ? String(l.item_id) : '', qty: l.qty ? String(l.qty) : '',
+    })) : [blankLine()]);
+    setReplaces(p);
+    setOpen(true);
+    setMsg('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  async function supportDoc(r: { id: number }) {
+    try {
+      const d = await api<{ id: number }>('/api/soporte', { method: 'POST', body: { compra_id: r.id } });
+      window.location.href = `/app/contabilidad/soporte?id=${d.id}`;
+    } catch (e) {
+      window.alert((e as Error).message);
     }
   }
   async function annul(p: Purchase) {
@@ -123,7 +162,8 @@ export default function Compras() {
       {!open && <button type="button" onClick={() => setOpen(true)} style={{ marginBottom: 16 }}>+ Registrar compra o gasto</button>}
       {open && (
         <section className="card">
-          <h2>Nueva compra o gasto</h2>
+          <h2>{replaces ? `Corregir la compra ${replaces.number || ''} de ${replaces.third_name ?? ''}`.replace('  ', ' ') : 'Nueva compra o gasto'}</h2>
+          {replaces && <p className="muted small">Al guardar se registra con estos datos y la compra anterior queda anulada (su comprobante y su movimiento de inventario también).</p>}
           <div className="row">
             <div className="field">
               <label htmlFor="pv">Proveedor</label>
@@ -144,9 +184,9 @@ export default function Compras() {
               <tbody>
                 {lines.map((l) => (
                   <tr key={l.key}>
-                    <td><input aria-label="Cuenta" list="acc-list" value={l.account} style={{ width: 100 }} onChange={(e) => setLine(l.key, { account: e.target.value.replace(/\D/g, ''), concept: '' })} /></td>
-                    <td className="small" style={{ whiteSpace: 'normal', minWidth: 150 }}>{names.get(l.account) ?? <span className="muted">Ej.: 519595 gasto, 143505 mercancía</span>}</td>
-                    <td><input aria-label="Detalle" value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /></td>
+                    <td><input aria-label="Cuenta" list="acc-list" value={l.account} style={{ width: 100 }} onChange={(e) => { setLine(l.key, { account: e.target.value.replace(/\D/g, ''), concept: '' }); setWhy((w) => ({ ...w, [l.key]: '' })); }} /></td>
+                    <td className="small" style={{ whiteSpace: 'normal', minWidth: 150 }}>{names.get(l.account) ?? <span className="muted">Escribe el detalle y te la sugiero</span>}{why[l.key] && names.get(l.account) && <><br /><span className="muted">{why[l.key]}</span></>}</td>
+                    <td><input aria-label="Detalle" value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} onBlur={() => suggest(l)} /></td>
                     <td className="num"><input aria-label="Valor" inputMode="decimal" style={{ width: 130, textAlign: 'right' }} value={l.base} onChange={(e) => setLine(l.key, { base: e.target.value })} /></td>
                     <td>
                       <select aria-label="IVA" value={l.iva_pct} onChange={(e) => setLine(l.key, { iva_pct: e.target.value })}>
@@ -205,7 +245,7 @@ export default function Compras() {
             )}
           </div>
           <div className="row" style={{ marginTop: 10 }}>
-            <button type="button" className="ghost shrink" onClick={() => setOpen(false)}>Cancelar</button>
+            <button type="button" className="ghost shrink" onClick={() => { setOpen(false); if (replaces) { setReplaces(null); setForm(blankForm()); setLines([blankLine()]); } }}>Cancelar</button>
             <button type="button" className="shrink" disabled={busy || !form.third_id || !calc?.subtotal} onClick={save}>{busy ? 'Guardando…' : 'Registrar'}</button>
           </div>
         </section>
@@ -223,6 +263,7 @@ export default function Compras() {
         }])}>Exportar a Excel</button>
       </div>
       {trailId && <DocTrail key={trailId} tipo="compra" id={trailId} current={rows.find((r) => r.id === trailId)?.number || `#${trailId}`} />}
+      {trailId && <section className="card"><Attachments key={`a${trailId}`} tipo="compra" id={trailId} title="Soportes de la compra" /></section>}
       <div className="table-wrap">
         <table>
           <thead><tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th><th /></tr></thead>
@@ -238,8 +279,10 @@ export default function Compras() {
                   <td className="num">{money(Number(r.total))}</td><td className="num">{r.status === 'Anulada' ? '' : money(pending)}</td>
                   <td><span className={`badge ${r.status === 'Anulada' ? 'bad' : r.status === 'Pendiente' ? 'warn' : ''}`}>{r.status}</span></td>
                   <td>
-                    <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos</button>
+                    <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos y soportes</button>
                     {r.status === 'Pendiente' && <button type="button" className="ghost" onClick={() => pay(r)}>Pagar</button>}
+                    {r.status !== 'Anulada' && Number(r.iva) === 0 && <button type="button" className="ghost" title="Para compras a quien no factura" onClick={() => supportDoc(r)}>Doc. soporte</button>}
+                    {r.status !== 'Anulada' && Number(r.paid) === 0 && <button type="button" className="ghost" onClick={() => correct(r)}>Corregir</button>}
                     {r.status !== 'Anulada' && <button type="button" className="danger" onClick={() => annul(r)}>Anular</button>}
                   </td>
                 </tr>

@@ -5,6 +5,7 @@ import { todayCO } from '@/lib/acc/core';
 import { SOFTWARE, accountantPackage, softwareSheet, type Software } from '@/lib/acc/export';
 import { buildCsv, buildXlsx } from '@/lib/acc/io';
 import { ensureSetup } from '@/lib/acc/server';
+import { exogena } from '@/lib/acc/exogena';
 
 const isDate = (v: string | null) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
@@ -23,6 +24,10 @@ export async function GET(req: Request) {
   const tipo = u.get('tipo') ?? 'contador';
   const file = (bytes: Uint8Array | string, name: string, type: string) =>
     new NextResponse(bytes as BodyInit, { headers: { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' } });
+  if (tipo === 'exogena') {
+    const year = Number(u.get('anio')) || Number(to.slice(0, 4)) - 1;
+    return file(buildXlsx(await exogena(uid, year)), `Exógena ${year} borrador.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }
   if (tipo === 'contador') return file(await accountantPackage(uid, from, to), `Paquete contador ${from} a ${to}.zip`, 'application/zip');
   if (!(tipo in SOFTWARE)) return jsonError('Formato no válido.');
   const sheet = await softwareSheet(uid, tipo as Software, from, to);

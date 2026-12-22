@@ -391,7 +391,7 @@ body.menu-open { overflow: hidden; }
   .footer { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 
   .bottom-bar {
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     background: var(--surface); border-top: 1px solid var(--line);
     padding: 4px 4px calc(env(safe-area-inset-bottom) + 4px);
@@ -419,3 +419,44 @@ body.menu-open { overflow: hidden; }
 .trail li > a:hover { border-color: var(--accent); }
 .trail li.here > div { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .trail-label { font-size: 0.75rem; color: var(--muted); }
+
+/* Panel financiero */
+.bars { position: relative; display: flex; align-items: flex-end; gap: 10px; height: 160px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.bar-col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.bar { width: min(44px, 70%); background: var(--accent); border-radius: 4px 4px 0 0; transition: opacity 0.15s; }
+.bar-col:hover .bar { opacity: 0.8; }
+.bars-x { display: flex; gap: 10px; padding: 4px 4px 0; font-size: 0.75rem; color: var(--muted); }
+.bars-x span { flex: 1; text-align: center; }
+.bars-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
+.bars-line span { position: absolute; right: 0; top: -16px; font-size: 0.72rem; color: var(--muted); background: var(--surface); padding: 0 4px; }
+.meter { height: 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.meter > div { height: 100%; background: var(--accent); border-radius: 999px; }
+.warn-text { color: var(--warn); }
+
+/* Buscador global */
+.find-btn { padding: 6px 10px; }
+.find-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.35); display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; }
+.find-box { width: min(640px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); overflow: hidden; }
+.find-box > input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 14px 16px; font-size: 1rem; }
+.find-list { max-height: 60vh; overflow-y: auto; }
+.find-item { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; padding: 10px 14px; color: var(--ink); font-weight: 400; }
+.find-item.sel { background: var(--accent-soft); }
+.find-kind { font-size: 0.72rem; color: var(--muted); min-width: 74px; }
+.insights { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.insights li { line-height: 1.45; }
+
+/* Punto de venta */
+.pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; max-height: 60vh; overflow: auto; }
+.pos-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; min-height: 74px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.pos-tile:hover { border-color: var(--accent); }
+.pos-tile strong { font-size: .92rem; line-height: 1.2; }
+@media print { .ticket { max-width: 80mm; border: 0; box-shadow: none; } }
+.biz-switch { display: grid; gap: 4px; padding: 0 16px 8px; }
+.biz-chip { color: var(--accent); font-weight: 600; }
+.attachments { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+label.check { display: flex; align-items: flex-start; gap: 8px; color: var(--ink); font-size: .92rem; margin: 8px 0; }
+label.check input { width: auto; margin-top: 3px; }
+@media print { .payslip { break-inside: avoid; } }
+.chat .bubble { white-space: pre-wrap; padding: 10px 12px; border-radius: 12px; margin: 8px 0; max-width: 85%; line-height: 1.45; }
+.chat .bubble.user { background: var(--accent-soft); margin-left: auto; }
+.chat .bubble.assistant { background: var(--bg); border: 1px solid var(--line); }

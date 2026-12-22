@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import BackupPanel from '@/components/BackupPanel';
+import AccountantAccess from '@/components/AccountantAccess';
 import { downloadFrom } from '@/lib/download-url';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -61,6 +62,23 @@ export default function Exportar() {
         <button type="button" disabled={!!busy} onClick={() => get('pack', `/api/contabilidad/exportar?tipo=contador&${q}`, 'paquete-contador.zip')}>
           {busy === 'pack' ? 'Preparando…' : 'Descargar paquete (.zip)'}
         </button>
+      </section>
+
+      <AccountantAccess />
+
+      <section className="card">
+        <h2>Información exógena (medios magnéticos)</h2>
+        <p className="muted small">
+          Borrador de los formatos 1001 (pagos y retenciones), 1007 (ingresos), 1008 (cuentas por cobrar) y 1009 (cuentas por pagar) por tercero, armado desde tu contabilidad.
+          Revísalo con tu contador y pásalo por el prevalidador de la DIAN antes de presentar: conceptos y cuantías menores cambian cada año.
+        </p>
+        <div className="row">
+          {[Number(year) - 1, Number(year)].map((y) => (
+            <button key={y} type="button" className={`shrink ${y === Number(year) ? 'ghost' : ''}`} disabled={!!busy} onClick={() => get(`ex${y}`, `/api/contabilidad/exportar?tipo=exogena&anio=${y}`, `exogena-${y}.xlsx`)}>
+              {busy === `ex${y}` ? 'Preparando…' : `Año gravable ${y}`}
+            </button>
+          ))}
+        </div>
       </section>
 
       <section className="card">
