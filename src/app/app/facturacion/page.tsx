@@ -35,6 +35,8 @@ type Draft = {
   iva_pct: number;
   notes: string;
   paid: string; // vacío = automático (de contado se paga todo)
+  save_customer: boolean; // guardar o actualizar el cliente en «Mis clientes»
+  replaces?: { id: number; number: string }; // corrección: al emitir, anula esta factura
 };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -79,7 +81,7 @@ function Facturacion() {
 
   const newDraft = (cfg: InvoiceConfig, p: Partial<Draft> = {}): Draft => ({
     estimate_id: null, customer_id: null, customer: blankParty(), issue_date: today(), payment_form: 'Contado', credit_days: 30,
-    payment_means: 'Efectivo', items: [blankItem()], discount_pct: 0, paid: '', iva_pct: cfg.regime === 'responsable' ? cfg.iva_rate : 0, notes: '', ...p,
+    payment_means: 'Efectivo', items: [blankItem()], discount_pct: 0, paid: '', iva_pct: cfg.regime === 'responsable' ? cfg.iva_rate : 0, notes: '', save_customer: true, ...p,
   });
 
   useEffect(() => {
@@ -104,6 +106,9 @@ function Facturacion() {
           if (e) loadEstimate(e, inv.config, c);
         } else if (open && inv.rows.some((x) => x.id === open)) {
           setOpenId(open);
+        } else if (Number(params.get('cliente'))) {
+          const cust = c.find((x) => x.id === Number(params.get('cliente')));
+          if (cust) setDraft(newDraft(inv.config, { customer_id: cust.id, customer: fromCustomer(cust) }));
         }
       })
       .catch((e) => setMsg(e.message))
@@ -173,22 +178,27 @@ function Facturacion() {
     const problem = invoiceProblem({ customer: draft.customer, items: draft.items.filter((i) => i.name.trim()), seller });
     if (problem) return setMsg(problem);
     const number = formatRangeNumber(config.next);
-    if (!window.confirm(`¿Emitir la factura ${number} por ${money(totals?.total ?? 0)}? Después no se puede editar ni borrar; solo anular.`)) return;
+    const ask = draft.replaces
+      ? `¿Emitir la factura ${number} por ${money(totals?.total ?? 0)} y anular la ${draft.replaces.number}? La ${draft.replaces.number} queda anulada con el motivo «corregida».`
+      : `¿Emitir la factura ${number} por ${money(totals?.total ?? 0)}? Después no se puede editar ni borrar; solo corregir (se anula y se emite otra) o anular.`;
+    if (!window.confirm(ask)) return;
     setBusy(true);
     try {
-      const { row } = await api<{ row: SalesInvoice }>('/api/facturas', {
+      const { row, replaced } = await api<{ row: SalesInvoice; replaced: SalesInvoice | null }>('/api/facturas', {
         method: 'POST',
         body: {
           ...draft,
+          replaces_id: draft.replaces?.id ?? null,
           due_date: draft.payment_form === 'Crédito' ? addDays(draft.issue_date, draft.credit_days) : draft.issue_date,
         },
       });
-      setInvoices((p) => [row, ...p]);
+      setInvoices((p) => [row, ...p.map((x) => (replaced && x.id === replaced.id ? replaced : x))]);
+      if (draft.save_customer && row.customer_id) list<Customer>('customers').then(setCustomers).catch(() => {});
       setConfig({ ...config, next: (parseRangeNumber(row.number) ?? config.next) + 1 });
       setDraft(null);
       setOpenId(row.id);
       router.replace(`/app/facturacion?id=${row.id}`);
-      setMsg(`Factura ${row.number} emitida y guardada. Ya puedes imprimirla o guardarla en PDF.`);
+      setMsg(replaced ? `Factura ${row.number} emitida; la ${replaced.number} quedó anulada como corregida.` : `Factura ${row.number} emitida y guardada. Ya puedes imprimirla o guardarla en PDF.`);
     } catch (e) {
       setMsg((e as Error).message);
     } finally {
@@ -234,6 +244,22 @@ function Facturacion() {
     setMsg('Copia lista como factura nueva. Revísala y pulsa «Emitir factura».');
   }
 
+  /** Corregir: abre la factura como borrador editable; al emitir sale con número nuevo y la original queda anulada. */
+  function correct(inv: SalesInvoice) {
+    if (!config) return;
+    if (inv.dian_number && !window.confirm(`La ${inv.number} ya se reportó a la DIAN (${inv.dian_number}). Si la corriges aquí, también debes hacer la nota crédito y la factura nueva en el portal de la DIAN. ¿Seguir?`)) return;
+    const credit = inv.payment_form === 'Crédito';
+    const days = Math.max(0, Math.round((Date.parse(String(inv.due_date).slice(0, 10)) - Date.parse(String(inv.issue_date).slice(0, 10))) / 86400000));
+    setOpenId(null);
+    setDraft(newDraft(config, {
+      estimate_id: inv.estimate_id, customer_id: inv.customer_id, customer: { ...inv.customer }, issue_date: String(inv.issue_date).slice(0, 10),
+      payment_form: inv.payment_form, credit_days: credit ? days || 30 : 30, payment_means: inv.payment_means,
+      items: inv.items.map((i) => ({ ...i, id: uid() })), discount_pct: Number(inv.discount_pct), iva_pct: Number(inv.iva_pct), notes: inv.notes,
+      paid: credit && Number(inv.paid) > 0 ? String(inv.paid) : '', replaces: { id: inv.id, number: inv.number },
+    }));
+    setMsg(`Corrige lo que necesites y pulsa «Emitir factura». Saldrá con número nuevo y la ${inv.number} quedará anulada${Number(inv.paid) > 0 && credit ? '; los abonos pasan a la nueva' : ''}.`);
+  }
+
   function exportCsv() {
     downloadCsv(
       'facturas.csv',
@@ -263,6 +289,7 @@ function Facturacion() {
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => registerPayment(opened)}>Registrar abono</button>}
           {opened.status === 'Emitida' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Pagada')}>Marcar pagada</button>}
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
+          {opened.status !== 'Anulada' && <button type="button" className="ghost" onClick={() => correct(opened)}>Corregir</button>}
           <button type="button" className="ghost" onClick={() => duplicate(opened)}>Duplicar</button>
           {opened.status !== 'Anulada' && (
             <button type="button" className={showDian ? '' : 'ghost'} onClick={() => setShowDian((v) => !v)}>
@@ -277,7 +304,7 @@ function Facturacion() {
         <DocTrail tipo="factura" id={opened.id} current={opened.number} />
         <SalesInvoiceDoc logo={profile?.logo ?? null} brandColor={profile?.brand_color ?? null} doc={opened} />
         <p className="muted small no-print">
-          Estado: <strong>{opened.status}</strong>. Una factura emitida no se edita ni se borra para no romper la numeración; si tiene un error, anúlala y emite otra.
+          Estado: <strong>{opened.status}</strong>. Una factura emitida no se edita ni se borra para no romper la numeración; si tiene un error, pulsa «Corregir»: se abre editable, sale con número nuevo y esta queda anulada.
         </p>
       </>
     );
@@ -294,7 +321,7 @@ function Facturacion() {
       <>
         <div className="page-head no-print">
           <button type="button" className="ghost" onClick={goList}>← Mis facturas</button>
-          <h1>Nueva factura de venta</h1>
+          <h1>{draft.replaces ? `Corregir la factura ${draft.replaces.number}` : 'Nueva factura de venta'}</h1>
         </div>
         {msg && <div className="alert no-print">{msg}</div>}
         {(!seller.name || !seller.doc) && (
@@ -347,6 +374,10 @@ function Facturacion() {
             <div className="field"><label htmlFor="cp">Teléfono</label><input id="cp" value={draft.customer.phone} onChange={(e) => patchCustomer({ phone: e.target.value })} /></div>
             <div className="field"><label htmlFor="ce">Correo</label><input id="ce" value={draft.customer.email} onChange={(e) => patchCustomer({ email: e.target.value })} /></div>
           </div>
+          <label className="consent">
+            <input type="checkbox" checked={draft.save_customer} onChange={(e) => patch({ save_customer: e.target.checked })} />{' '}
+            {draft.customer_id ? 'Actualizar este cliente en Mis clientes con estos datos' : 'Guardar este cliente en Mis clientes'}
+          </label>
         </section>
 
         <section className="card no-print">

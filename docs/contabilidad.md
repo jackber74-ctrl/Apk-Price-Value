@@ -59,3 +59,10 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - Alertas: facturas vencidas, cotizaciones aprobadas sin facturar, stock bajo (mínimo del inventario), productos cuyo margen con los costos de hoy quedó bajo el elegido (con el insumo que subió en los últimos 90 días, tabla `supply_price_history`) y declaraciones en los próximos 15 días.
 - Bancos: al subir un extracto, una entrada que coincide con el saldo de una factura y menciona su número o el cliente se registra sola como pago (RC) y queda conciliada. Si solo coincide el valor, queda como sugerencia. «Deshacer» reversa el pago y la factura vuelve a quedar pendiente.
 - Las facturas nuevas o cambiadas se contabilizan al instante (antes esperaban a abrir la contabilidad).
+
+## Clientes y correcciones (diciembre 2026)
+
+- `/app/clientes` (menú Ventas): ficha completa del cliente (documento, tipo de persona, IVA, ciudad, notas), búsqueda, «solo los que deben», exportar, y por cliente: facturado, saldo, vencido, sus facturas y cotizaciones. Botones «Nueva cotización» y «Facturarle» (`?cliente=id` en cotizador y facturación).
+- Al emitir una factura, el cliente escrito queda guardado o actualizado en Mis clientes (mismo documento sin puntos, o mismo nombre sin documento). Un campo vacío no borra el dato guardado. El consumidor final no se guarda.
+- «Corregir» factura: abre una copia editable; al emitir sale con número nuevo y la original queda anulada con el motivo (la contabilidad hace la NC y pasa los abonos a la nueva). No se reescribe una factura emitida, para no romper la numeración ni los libros.
+- «Corregir» compra (solo sin pagos): se registra la nueva y la anterior se anula con su comprobante e inventario.

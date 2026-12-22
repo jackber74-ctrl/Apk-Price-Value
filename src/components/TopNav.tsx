@@ -26,6 +26,7 @@ export const GROUPS: Group[] = [
   {
     id: 'ventas', icon: '🧾', label: 'Ventas', feature: 'save',
     items: [
+      { href: '/app/clientes', label: 'Clientes' },
       { href: '/app/cotizador', label: 'Cotizador' },
       { href: '/app/facturacion', label: 'Facturación' },
     ],

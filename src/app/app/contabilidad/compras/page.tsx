@@ -32,6 +32,7 @@ export default function Compras() {
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<InvItem[]>([]);
   const [trailId, setTrailId] = useState<number | null>(null);
+  const [replaces, setReplaces] = useState<Purchase | null>(null);
 
   const load = () => api<{ rows: Purchase[] }>('/api/contabilidad/compras').then((d) => setRows(d.rows)).catch((e) => setError(e.message));
   useEffect(() => {
@@ -66,8 +67,9 @@ export default function Compras() {
         ...form, credit_days: Number(form.credit_days) || 0,
         lines: lines.map((l) => ({ account: l.account, description: l.description, base: Math.abs(parseAmount(l.base)), iva_pct: parseFloat(l.iva_pct) || 0, concept: l.concept || suggestConcept(l.account), item_id: l.item_id || null, qty: l.item_id ? Math.abs(parseAmount(l.qty)) : 0 })),
       };
-      const r = await api<{ id: number; calc: { total: number } }>('/api/contabilidad/compras', { method: 'POST', body });
-      setMsg(`Compra registrada. Total a pagar al proveedor: ${money(r.calc.total)}. El comprobante quedó en Comprobantes.`);
+      const r = await api<{ id: number; calc: { total: number } }>('/api/contabilidad/compras', { method: 'POST', body: { ...body, replaces_id: replaces?.id ?? null } });
+      setMsg(`${replaces ? `Compra corregida (la anterior quedó anulada). ` : 'Compra registrada. '}Total a pagar al proveedor: ${money(r.calc.total)}. El comprobante quedó en Comprobantes.`);
+      setReplaces(null);
       setForm({ ...blankForm(), retefuente: form.retefuente, reteica: form.reteica });
       setLines([blankLine()]);
       setOpen(false);
@@ -91,6 +93,23 @@ export default function Compras() {
     } catch (e) {
       setError((e as Error).message);
     }
+  }
+  /** Corregir: abre la compra en el formulario; al guardar se registra la nueva y la anterior queda anulada. */
+  function correct(p: Purchase) {
+    const days = Math.max(0, Math.round((Date.parse(String(p.due_date).slice(0, 10)) - Date.parse(String(p.doc_date).slice(0, 10))) / 86400000));
+    setForm({
+      ...blankForm(), third_id: p.third_id ? String(p.third_id) : '', number: p.number, doc_date: String(p.doc_date).slice(0, 10), credit_days: String(days),
+      notes: p.notes,
+      retefuente: Number(p.retefuente) > 0, reteiva: Number(p.reteiva) > 0, reteica: Number(p.reteica) > 0,
+    });
+    setLines(p.lines.length ? p.lines.map((l) => ({
+      key: k(), account: l.account, description: l.description, base: String(l.base), iva_pct: String(l.iva_pct ?? 0), concept: l.concept ?? '',
+      item_id: l.item_id ? String(l.item_id) : '', qty: l.qty ? String(l.qty) : '',
+    })) : [blankLine()]);
+    setReplaces(p);
+    setOpen(true);
+    setMsg('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   async function annul(p: Purchase) {
     if (!window.confirm('¿Anular esta compra? Su comprobante y sus pagos quedan sin efecto.')) return;
@@ -123,7 +142,8 @@ export default function Compras() {
       {!open && <button type="button" onClick={() => setOpen(true)} style={{ marginBottom: 16 }}>+ Registrar compra o gasto</button>}
       {open && (
         <section className="card">
-          <h2>Nueva compra o gasto</h2>
+          <h2>{replaces ? `Corregir la compra ${replaces.number || ''} de ${replaces.third_name ?? ''}`.replace('  ', ' ') : 'Nueva compra o gasto'}</h2>
+          {replaces && <p className="muted small">Al guardar se registra con estos datos y la compra anterior queda anulada (su comprobante y su movimiento de inventario también).</p>}
           <div className="row">
             <div className="field">
               <label htmlFor="pv">Proveedor</label>
@@ -205,7 +225,7 @@ export default function Compras() {
             )}
           </div>
           <div className="row" style={{ marginTop: 10 }}>
-            <button type="button" className="ghost shrink" onClick={() => setOpen(false)}>Cancelar</button>
+            <button type="button" className="ghost shrink" onClick={() => { setOpen(false); if (replaces) { setReplaces(null); setForm(blankForm()); setLines([blankLine()]); } }}>Cancelar</button>
             <button type="button" className="shrink" disabled={busy || !form.third_id || !calc?.subtotal} onClick={save}>{busy ? 'Guardando…' : 'Registrar'}</button>
           </div>
         </section>
@@ -240,6 +260,7 @@ export default function Compras() {
                   <td>
                     <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos</button>
                     {r.status === 'Pendiente' && <button type="button" className="ghost" onClick={() => pay(r)}>Pagar</button>}
+                    {r.status !== 'Anulada' && Number(r.paid) === 0 && <button type="button" className="ghost" onClick={() => correct(r)}>Corregir</button>}
                     {r.status !== 'Anulada' && <button type="button" className="danger" onClick={() => annul(r)}>Anular</button>}
                   </td>
                 </tr>
