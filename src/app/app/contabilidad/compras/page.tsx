@@ -6,6 +6,7 @@ import { money } from '@/lib/format';
 import type { Account } from '@/lib/acc/core';
 import { parseAmount } from '@/lib/acc/io';
 import { downloadXlsx } from '@/lib/acc/download';
+import DocTrail from '@/components/DocTrail';
 import type { Purchase } from '@/lib/acc/purchases';
 import { PERSON_TYPES, WH_CONCEPTS, agingBucket, purchaseTotals, suggestConcept, type PersonType, type TaxSettings } from '@/lib/acc/tax';
 
@@ -30,10 +31,13 @@ export default function Compras() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<InvItem[]>([]);
+  const [trailId, setTrailId] = useState<number | null>(null);
 
   const load = () => api<{ rows: Purchase[] }>('/api/contabilidad/compras').then((d) => setRows(d.rows)).catch((e) => setError(e.message));
   useEffect(() => {
     load();
+    const linked = Number(new URLSearchParams(window.location.search).get('id'));
+    if (linked > 0) { setTrailId(linked); setFilter('todas'); }
     list<Third>('acc_thirds').then(setThirds).catch(() => {});
     api<{ rows: Account[] }>('/api/contabilidad/cuentas').then((d) => setAccounts(d.rows)).catch(() => {});
     api<{ rows: InvItem[] }>('/api/contabilidad/inventario').then((d) => setItems(d.rows.filter((i) => i.active))).catch(() => {});
@@ -218,6 +222,7 @@ export default function Compras() {
           rows: rows.map((r) => [r.doc_date, r.third_name ?? '', r.third_doc ?? '', r.number, r.due_date, Number(r.subtotal), Number(r.iva), Number(r.retefuente), Number(r.reteiva), Number(r.reteica), Number(r.total), Number(r.paid), r.status]),
         }])}>Exportar a Excel</button>
       </div>
+      {trailId && <DocTrail key={trailId} tipo="compra" id={trailId} current={rows.find((r) => r.id === trailId)?.number || `#${trailId}`} />}
       <div className="table-wrap">
         <table>
           <thead><tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th><th /></tr></thead>
@@ -233,6 +238,7 @@ export default function Compras() {
                   <td className="num">{money(Number(r.total))}</td><td className="num">{r.status === 'Anulada' ? '' : money(pending)}</td>
                   <td><span className={`badge ${r.status === 'Anulada' ? 'bad' : r.status === 'Pendiente' ? 'warn' : ''}`}>{r.status}</span></td>
                   <td>
+                    <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos</button>
                     {r.status === 'Pendiente' && <button type="button" className="ghost" onClick={() => pay(r)}>Pagar</button>}
                     {r.status !== 'Anulada' && <button type="button" className="danger" onClick={() => annul(r)}>Anular</button>}
                   </td>

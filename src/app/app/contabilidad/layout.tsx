@@ -14,6 +14,7 @@ const TABS = [
   { href: '/app/contabilidad/cuentas', label: 'Plan de cuentas' },
   { href: '/app/contabilidad/terceros', label: 'Terceros y centros de costo' },
   { href: '/app/contabilidad/importar', label: 'Importar' },
+  { href: '/app/contabilidad/exportar', label: 'Exportar y copias' },
   { href: '/app/contabilidad/impuestos', label: 'Impuestos' },
   { href: '/app/contabilidad/calendario', label: 'Calendario' },
   { href: '/app/contabilidad/automatizacion', label: 'Automatización' },

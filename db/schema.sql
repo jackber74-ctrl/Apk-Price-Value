@@ -604,3 +604,18 @@ BEGIN
   END IF;
 END $$;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS est_range_next INTEGER NOT NULL DEFAULT 0;
+
+-- ---------- Módulos vinculados (directorio único, inventario conectado, importaciones sin duplicar) ----------
+-- Un mismo cliente o proveedor es una sola persona en el cotizador, la facturación y la contabilidad.
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL;
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_acc_thirds_customer ON acc_thirds(customer_id) WHERE customer_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_acc_thirds_supplier ON acc_thirds(supplier_id) WHERE supplier_id IS NOT NULL;
+-- Quien se borra en un módulo no se vuelve a crear allí al sincronizar.
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS skip_customer BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE acc_thirds ADD COLUMN IF NOT EXISTS skip_supplier BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS skip_third BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS skip_third BOOLEAN NOT NULL DEFAULT false;
+-- Productos e insumos de la calculadora conectados al inventario.
+ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
+ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS supply_id INTEGER REFERENCES supplies(id) ON DELETE SET NULL;

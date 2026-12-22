@@ -4,6 +4,7 @@ import { requireUser, jsonError } from '@/lib/auth';
 import { RESOURCES, cleanRow } from '@/lib/resources';
 import { checkRefs } from '@/lib/refs';
 import { requireFeature } from '@/lib/plan-server';
+import { PERSON_TABLES, beforeDeletePerson, propagatePerson } from '@/lib/links';
 
 type Ctx = { params: Promise<{ resource: string; id: string }> };
 
@@ -34,6 +35,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     ...cols.map((c) => row[c]),
   ]);
   if (!updated) return jsonError('No encontrado.', 404);
+  if (PERSON_TABLES.includes(res.table)) await propagatePerson(uid, res.table, id);
   return NextResponse.json({ row: updated });
 }
 
@@ -46,6 +48,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   if (!res || !Number.isFinite(id)) return jsonError('Recurso no válido.', 404);
   const denied = await requireFeature(uid, res.feature);
   if (denied) return denied;
+  if (PERSON_TABLES.includes(res.table)) await beforeDeletePerson(uid, res.table, id);
   await query(`DELETE FROM ${res.table} WHERE id = $1 AND user_id = $2`, [id, uid]);
   return NextResponse.json({ ok: true });
 }

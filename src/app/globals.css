@@ -407,3 +407,15 @@ body.menu-open { overflow: hidden; }
 /* Dentro de la app Android no se muestra el pie de página web. */
 .native-app .footer { display: none; }
 @media print { .drawer, .drawer-backdrop, .bottom-bar { display: none !important; } }
+
+/* Documentos vinculados */
+.trail { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0; padding: 0; }
+.trail li { display: flex; align-items: center; gap: 4px; }
+.trail li + li::before { content: '→'; color: var(--muted); padding: 0 2px; }
+.trail li > a, .trail li > div {
+  display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  text-decoration: none; color: var(--ink); background: var(--surface); min-width: 110px;
+}
+.trail li > a:hover { border-color: var(--accent); }
+.trail li.here > div { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.trail-label { font-size: 0.75rem; color: var(--muted); }

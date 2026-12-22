@@ -1,4 +1,5 @@
 // Contabilidad: acceso a la base de datos. Cada consulta filtra por user_id.
+import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool, query } from '../db';
 import {
@@ -248,22 +249,28 @@ export async function saveSettings(uid: number, body: unknown) {
 }
 
 /** Tercero de una factura: lo busca por documento y, si no existe, lo crea como cliente. */
-async function thirdFor(client: PoolClient, uid: number, cust: { name?: string; doc?: string; email?: string; phone?: string; address?: string }) {
+async function thirdFor(client: PoolClient, uid: number, cust: { name?: string; doc?: string; email?: string; phone?: string; address?: string }, customerId: number | null = null) {
+  // Directorio único: el tercero enlazado con el cliente del cotizador.
+  if (customerId) {
+    const { rows: [linked] } = await client.query('SELECT id FROM acc_thirds WHERE user_id = $1 AND customer_id = $2', [uid, customerId]);
+    if (linked) return linked.id as number;
+  }
   const doc = String(cust.doc ?? '').replace(/\s/g, '');
   const name = String(cust.name ?? '').trim() || 'Cliente';
   const { rows: [found] } = doc
     ? await client.query('SELECT id FROM acc_thirds WHERE user_id = $1 AND doc = $2 LIMIT 1', [uid, doc])
     : await client.query('SELECT id FROM acc_thirds WHERE user_id = $1 AND lower(name) = lower($2) LIMIT 1', [uid, name]);
   if (found) return found.id as number;
+  const { rows: [taken] } = customerId ? await client.query('SELECT 1 FROM customers WHERE id = $1 AND user_id = $2', [customerId, uid]) : { rows: [] };
   const { rows: [row] } = await client.query(
-    `INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address) VALUES ($1, $2, $3, $4, 'Cliente', $5, $6, $7) RETURNING id`,
-    [uid, doc.length >= 9 && /^[89]/.test(doc) ? 'NIT' : 'CC', doc, name, cust.email ?? '', cust.phone ?? '', cust.address ?? ''],
+    `INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address, customer_id) VALUES ($1, $2, $3, $4, 'Cliente', $5, $6, $7, $8) RETURNING id`,
+    [uid, doc.length >= 9 && /^[89]/.test(doc) ? 'NIT' : 'CC', doc, name, cust.email ?? '', cust.phone ?? '', cust.address ?? '', taken ? customerId : null],
   );
   return row.id as number;
 }
 
 type InvoiceRow = {
-  id: number; number: string; issue_date: string; customer: Record<string, string>; items: { kind: string; qty: number; price: number }[];
+  id: number; customer_id: number | null; number: string; issue_date: string; customer: Record<string, string>; items: { kind: string; qty: number; price: number }[];
   subtotal: number; discount: number; iva: number; total: number; paid: number; payment_means: string; status: string;
 };
 
@@ -278,7 +285,7 @@ export async function syncInvoices(uid: number) {
   await ensureSetup(uid);
   const accounts = await accountMap(uid);
   const invoices = await query<InvoiceRow>(
-    `SELECT i.id, i.number, i.issue_date, i.customer, i.items, i.subtotal, i.discount, i.iva, i.total, i.paid, i.payment_means, i.status
+    `SELECT i.id, i.customer_id, i.number, i.issue_date, i.customer, i.items, i.subtotal, i.discount, i.iva, i.total, i.paid, i.payment_means, i.status
      FROM sales_invoices i WHERE i.user_id = $1 ORDER BY i.issue_date, i.id`,
     [uid],
   );
@@ -304,7 +311,7 @@ export async function syncInvoices(uid: number) {
     try {
       await tx(async (c) => {
         let thirdId: number | null = null;
-        const third = async () => (thirdId ??= await thirdFor(c, uid, inv.customer ?? {}));
+        const third = async () => (thirdId ??= await thirdFor(c, uid, inv.customer ?? {}, inv.customer_id));
         const fvLines = invoiceLines(inv, s, null);
         if (!has.has(`factura:${ref}`)) {
           const lines = invoiceLines(inv, s, await third());
@@ -430,33 +437,51 @@ export async function importAccounts(uid: number, rows: { code: string; name: st
   return clean.length;
 }
 
-export async function importThirds(uid: number, rows: ThirdImport[]) {
+export async function importThirds(uid: number, rows: ThirdImport[], dry = false) {
   let created = 0;
   let updated = 0;
+  const existing = await query<{ id: number; doc: string; name: string }>('SELECT id, doc, name FROM acc_thirds WHERE user_id = $1', [uid]);
+  const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
   for (const r of rows) {
-    const [found] = r.doc ? await query<{ id: number }>('SELECT id FROM acc_thirds WHERE user_id = $1 AND doc = $2 LIMIT 1', [uid, r.doc]) : [];
+    // Mismo documento = misma persona; sin documento, mismo nombre.
+    const found = existing.find((t) => (r.doc ? t.doc === r.doc : !t.doc && norm(t.name) === norm(r.name)));
+    if (found) updated++; else created++;
+    if (dry) continue;
     if (found) {
       await query(`UPDATE acc_thirds SET doc_type = $3, name = $4, kind = $5, email = $6, phone = $7, address = $8, city = $9, person_type = $10 WHERE id = $1 AND user_id = $2`,
         [found.id, uid, r.doc_type, r.name, r.kind, r.email, r.phone, r.address, r.city, r.person_type]);
-      updated++;
+      const { propagatePerson } = await import('../links');
+      await propagatePerson(uid, 'acc_thirds', found.id);
     } else {
-      await query(`INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address, city, person_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      const [row] = await query<{ id: number }>(`INSERT INTO acc_thirds (user_id, doc_type, doc, name, kind, email, phone, address, city, person_type) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [uid, r.doc_type, r.doc, r.name, r.kind, r.email, r.phone, r.address, r.city, r.person_type]);
-      created++;
+      existing.push({ id: row.id, doc: r.doc, name: r.name });
     }
+  }
+  if (!dry) {
+    const { syncDirectorySafe } = await import('../links');
+    await syncDirectorySafe(uid);
   }
   return { created, updated };
 }
 
+/** Huella de un asiento importado: el mismo asiento subido otra vez no se duplica. */
+export function entryHash(g: EntryImport) {
+  const lines = g.lines.map((l) => [l.account_code, l.third_doc, l.cost_center.toLowerCase(), round2(l.debit), round2(l.credit)].join('|')).sort();
+  return `h:${createHash('sha1').update(JSON.stringify([g.type, g.date, g.description.trim().toLowerCase(), lines])).digest('hex').slice(0, 24)}`;
+}
+
 /** Importa asientos. Cada asiento se valida por separado: los que no cuadran se informan y no se guardan. */
-export async function importEntries(uid: number, groups: EntryImport[]) {
+export async function importEntries(uid: number, groups: EntryImport[], dry = false) {
   const accounts = await accountMap(uid);
   const thirds = await query<{ id: number; doc: string }>('SELECT id, doc FROM acc_thirds WHERE user_id = $1', [uid]);
   const byDoc = new Map(thirds.filter((t) => t.doc).map((t) => [t.doc, t.id]));
   const ccs = await query<{ id: number; code: string; name: string }>('SELECT id, code, name FROM acc_cost_centers WHERE user_id = $1', [uid]);
   const ccBy = new Map<string, number>();
   for (const c of ccs) { if (c.code) ccBy.set(c.code.toLowerCase(), c.id); ccBy.set(c.name.toLowerCase(), c.id); }
+  const done = new Set((await query<{ source_ref: string }>(`SELECT source_ref FROM acc_entries WHERE user_id = $1 AND source = 'importado' AND source_ref LIKE 'h:%'`, [uid])).map((r) => r.source_ref));
   let created = 0;
+  let skipped = 0;
   const errors: string[] = [];
   for (const g of groups.slice(0, 5000)) {
     const type = ENTRY_TYPES[g.type] && !['FV', 'RC', 'NC'].includes(g.type) ? g.type : 'CC';
@@ -465,12 +490,16 @@ export async function importEntries(uid: number, groups: EntryImport[]) {
       cost_center_id: l.cost_center ? ccBy.get(l.cost_center.toLowerCase()) ?? null : null,
       description: l.description, debit: round2(l.debit), credit: round2(l.credit),
     }));
+    const hash = entryHash(g);
+    if (done.has(hash)) { skipped++; continue; }
     const missingThird = g.lines.find((l, i) => l.third_doc && !lines[i].third_id);
     if (missingThird) { errors.push(`Asiento ${g.key}: el tercero ${missingThird.third_doc} no existe (impórtalo primero).`); continue; }
     const problem = entryProblem(lines, accounts);
     if (problem) { errors.push(`Asiento ${g.key}: ${problem}`); continue; }
-    await tx((c) => insertEntry(c, uid, { type, entry_date: g.date, description: g.description || 'Importado', third_id: null, lines, source: 'importado' }));
+    done.add(hash);
     created++;
+    if (dry) continue;
+    await tx((c) => insertEntry(c, uid, { type, entry_date: g.date, description: g.description || 'Importado', third_id: null, lines, source: 'importado', source_ref: hash }));
   }
-  return { created, errors };
+  return { created, skipped, errors };
 }
