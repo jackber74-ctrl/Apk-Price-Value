@@ -217,6 +217,7 @@ function Nomina() {
             <div className="table-wrap"><table><thead><tr><th>Concepto</th><th>Entidad</th><th className="num">Valor</th></tr></thead>
               <tbody>{pila.map((p) => <tr key={p.kind + p.entity}><td>{p.kind}</td><td>{p.entity}</td><td className="num">{money(p.value)}</td></tr>)}
                 <tr><td colSpan={2}><strong>Total PILA</strong></td><td className="num"><strong>{money(pila.reduce((a, p) => a + p.value, 0))}</strong></td></tr></tbody></table></div>
+            <p className="muted small">Nómina electrónica: si estás obligado, transmítela cada mes en la solución gratuita de la DIAN (Muisca → Nómina electrónica) con los valores del Excel y registra el CUNE de cada empleado; o conéctala con un proveedor tecnológico.</p>
             <p className="muted small">Paga la planilla en un operador PILA (Aportes en Línea, SOI, Mi Planilla o el de tu banco) con estos valores. Las cesantías se consignan al fondo antes del 14 de febrero y la prima se paga en junio y diciembre.</p>
             <div className="row no-print">
               <button type="button" className="ghost shrink" onClick={() => window.print()}>Imprimir desprendibles</button>
@@ -230,8 +231,13 @@ function Nomina() {
           {run.lines.map(({ slip: s }) => (
             <section key={s.employee_id} className="card payslip">
               <div className="row"><h3 className="grow">{s.name} · {s.doc}</h3>
-                <a className="btn ghost shrink no-print" target="_blank" rel="noopener noreferrer" href={waLink(emps.get(s.employee_id)?.phone ?? '', slipText(s))}>Enviar por WhatsApp</a></div>
-              <p className="muted small">Período {run.period_start} a {run.period_end} · {s.days} días · IBC {money(s.ibc)}</p>
+                <a className="btn ghost shrink no-print" target="_blank" rel="noopener noreferrer" href={waLink(emps.get(s.employee_id)?.phone ?? '', slipText(s))}>Enviar por WhatsApp</a>
+                <button type="button" className="ghost shrink no-print" title="Nómina electrónica: el código que te da la DIAN al transmitirla" onClick={async () => {
+                  const c = window.prompt('CUNE que te dio la DIAN al transmitir la nómina electrónica de este empleado:', run.cune?.[s.employee_id] ?? '');
+                  if (c == null) return;
+                  await run1(async () => setRun(await api<Run>(`/api/nomina/${run.id}`, { method: 'PUT', body: { employee_id: s.employee_id, cune: c } })), 'CUNE guardado.');
+                }}>{run.cune?.[s.employee_id] ? 'CUNE ✓' : 'Registrar CUNE'}</button></div>
+              <p className="muted small">Período {run.period_start} a {run.period_end} · {s.days} días · IBC {money(s.ibc)}{run.cune?.[s.employee_id] ? ` · CUNE ${run.cune[s.employee_id].slice(0, 16)}…` : ''}</p>
               <div className="grid2">
                 <div>
                   <strong>Devengado</strong>

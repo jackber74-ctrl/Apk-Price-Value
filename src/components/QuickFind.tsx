@@ -11,6 +11,8 @@ type Action = { label: string; href: string; words: string; feature?: Feature };
 /** Lo que más se hace, a un toque desde cualquier pantalla. */
 const ACTIONS: Action[] = [
   { label: '➕ Nueva factura', href: '/app/facturacion?nueva=1', words: 'factura vender venta cobrar', feature: 'save' },
+  { label: '💬 Preguntarle al asistente contable', href: '/app/asistente', words: 'asistente ayuda pregunta ia inteligencia contador', feature: 'save' },
+  { label: '👥 Nómina', href: '/app/nomina', words: 'nomina empleados sueldos pila prima cesantias', feature: 'save' },
   { label: '🛒 Punto de venta (vender rápido)', href: '/app/pos', words: 'pos caja vender venta rapida mostrador cuadre', feature: 'save' },
   { label: '➕ Nueva cotización', href: '/app/cotizador?nueva=1', words: 'cotizacion presupuesto propuesta', feature: 'save' },
   { label: '➕ Nuevo cliente', href: '/app/clientes?nuevo=1', words: 'cliente contacto', feature: 'save' },

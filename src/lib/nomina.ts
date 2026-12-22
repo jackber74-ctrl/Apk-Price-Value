@@ -11,10 +11,10 @@ export type Employee = EmployeeBase & {
   phone: string; email: string; bank_account: string; active: boolean; third_id: number | null;
 };
 export type RunLine = { employee_id: number; nov: Novelties; slip: Payslip };
-export type Run = { id: number; period_start: string; period_end: string; kind: string; status: string; lines: RunLine[]; totals: Record<string, number>; entry_id: number | null; notes: string; created_at: string };
+export type Run = { id: number; period_start: string; period_end: string; kind: string; status: string; lines: RunLine[]; totals: Record<string, number>; entry_id: number | null; notes: string; cune: Record<string, string>; created_at: string };
 
 const EMP_COLS = `id, name, doc_type, doc, position, salary::float AS salary, integral, start_date::text, end_date::text, arl_class, eps, afp, arl, ccf, phone, email, bank_account, active, third_id`;
-const RUN_COLS = `id, period_start::text, period_end::text, kind, status, lines, totals, entry_id, notes, created_at`;
+const RUN_COLS = `id, period_start::text, period_end::text, kind, status, lines, totals, entry_id, notes, cune, created_at`;
 const text = (v: unknown, max = 120) => String(v ?? '').trim().slice(0, max);
 const isDate = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v));
 
@@ -179,4 +179,12 @@ export async function voidRun(uid: number, id: number) {
     await c.query(`UPDATE payroll_runs SET status = 'Borrador', entry_id = NULL WHERE id = $1 AND user_id = $2`, [id, uid]);
   });
   return { deleted: false };
+}
+
+/** Guarda el CUNE que devuelve la DIAN (solución gratuita o proveedor) al transmitir la nómina electrónica de un empleado. */
+export async function setCune(uid: number, id: number, employeeId: number, cune: string) {
+  const [row] = await query<Run>(`UPDATE payroll_runs SET cune = jsonb_set(cune, ARRAY[$3::text], to_jsonb($4::text)) WHERE id = $1 AND user_id = $2 RETURNING ${RUN_COLS}`,
+    [id, uid, String(employeeId), cune.trim().slice(0, 120)]);
+  if (!row) throw new AccError('La nómina no existe.');
+  return row;
 }

@@ -210,6 +210,18 @@ function Facturacion() {
     }
   }
 
+  async function emitElectronic(inv: SalesInvoice) {
+    if (!window.confirm(`¿Enviar la ${inv.number} a la DIAN como factura electrónica con tu proveedor conectado?`)) return;
+    try {
+      const d = await api<{ row: SalesInvoice; electronic: { number: string; sandbox: boolean } }>(`/api/facturas/${inv.id}/electronica`, { method: 'POST' });
+      setInvoices((p) => p.map((x) => (x.id === d.row.id ? d.row : x)));
+      setOpenId(d.row.id);
+      window.alert(d.electronic.sandbox ? `Prueba correcta: el proveedor respondió con la factura ${d.electronic.number}. Cuando quites el modo de pruebas quedará válida ante la DIAN.` : `Factura electrónica ${d.electronic.number} emitida y aceptada.`);
+    } catch (e) {
+      const msg = (e as Error).message;
+      window.alert(/conecta tu proveedor/i.test(msg) ? `${msg}\n\nMientras tanto puedes usar «Exportar para facturación electrónica» y emitirla gratis en el portal de la DIAN.` : msg);
+    }
+  }
   async function changeStatus(inv: SalesInvoice, status: SalesInvoice['status']) {
     let void_reason = '';
     if (status === 'Anulada') {
@@ -309,6 +321,9 @@ function Facturacion() {
           {opened.status === 'Pagada' && <button type="button" className="ghost" onClick={() => changeStatus(opened, 'Emitida')}>Marcar pendiente</button>}
           {opened.status !== 'Anulada' && <button type="button" className="ghost" onClick={() => correct(opened)}>Corregir</button>}
           <button type="button" className="ghost" onClick={() => duplicate(opened)}>Duplicar</button>
+          {opened.status !== 'Anulada' && !opened.dian_number && (
+            <button type="button" className="ghost" title="Con el proveedor conectado en Mi cuenta → Facturación electrónica" onClick={() => emitElectronic(opened)}>Emitir electrónica</button>
+          )}
           {opened.status !== 'Anulada' && (
             <button type="button" className={showDian ? '' : 'ghost'} onClick={() => setShowDian((v) => !v)}>
               {showDian ? 'Ocultar datos para la DIAN' : 'Exportar para facturación electrónica'}

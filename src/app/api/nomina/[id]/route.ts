@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser, jsonError } from '@/lib/auth';
 import { requireFeature } from '@/lib/plan-server';
 import { handle } from '@/lib/acc/api';
-import { getRun, postRun, updateRun, voidRun } from '@/lib/nomina';
+import { getRun, postRun, setCune, updateRun, voidRun } from '@/lib/nomina';
 
 type Ctx = { params: Promise<{ id: string }> };
 async function user() {
@@ -24,6 +24,7 @@ export async function PUT(req: Request, ctx: Ctx) {
   if (uid instanceof NextResponse) return uid;
   const b = await req.json().catch(() => ({}));
   const id = Number((await ctx.params).id);
+  if (b.cune !== undefined) return handle(() => setCune(uid, id, Number(b.employee_id), String(b.cune)));
   return handle(() => updateRun(uid, id, b));
 }
 

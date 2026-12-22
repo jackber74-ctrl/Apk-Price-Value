@@ -16,7 +16,7 @@ export type Group = { id: string; icon: string; label: string; feature?: Feature
 export const GROUPS: Group[] = [
   {
     id: 'inicio', icon: '📊', label: 'Inicio',
-    items: [{ href: '/app/panel', label: 'Panel financiero' }],
+    items: [{ href: '/app/panel', label: 'Panel financiero' }, { href: '/app/asistente', label: 'Asistente contable' }],
   },
   {
     id: 'precios', icon: '🧮', label: 'Precios',

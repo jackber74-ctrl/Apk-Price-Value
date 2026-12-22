@@ -770,3 +770,17 @@ CREATE TABLE IF NOT EXISTS support_docs (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_support_docs_number ON support_docs(user_id, number);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_support_docs_purchase ON support_docs(user_id, purchase_id) WHERE status <> 'Anulado';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS ds_config JSONB NOT NULL DEFAULT '{}';
+-- Factura electrónica emitida desde una factura de Facturación (no solo desde una cotización).
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS sales_invoice_id INTEGER REFERENCES sales_invoices(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_sales_real ON invoices(sales_invoice_id) WHERE NOT sandbox AND status IN ('pending', 'issued') AND sales_invoice_id IS NOT NULL;
+ALTER TABLE payroll_runs ADD COLUMN IF NOT EXISTS cune JSONB NOT NULL DEFAULT '{}';
+
+-- Asistente con IA: cuántas preguntas hace cada negocio por día (para el límite diario).
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     DATE NOT NULL,
+  n       INTEGER NOT NULL DEFAULT 0,
+  input_tokens  INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);

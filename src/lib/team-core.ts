@@ -25,7 +25,7 @@ export function roleAllows(role: Role, method: string, path: string): boolean {
     if (path.startsWith('/api/account') && path !== '/api/account/profile') return false;
     if (read) return true;
     if (path.startsWith('/api/data/acc_')) return true;
-    return starts(path, ['/api/contabilidad', '/api/adjuntos', '/api/nomina', '/api/soporte']) && !starts(path, ['/api/contabilidad/contador']);
+    return starts(path, ['/api/contabilidad', '/api/adjuntos', '/api/nomina', '/api/soporte', '/api/asistente']) && !starts(path, ['/api/contabilidad/contador']);
   }
   if (starts(path, VENDEDOR_ALL)) return true;
   return read && starts(path, VENDEDOR_READ);
@@ -87,3 +87,6 @@ export function activityRef(path: string): string {
   const m = path.split('?')[0].match(/\/(\d+)(?:\/|$)/);
   return m ? m[1] : '';
 }
+
+/** Escrituras que no cambian datos del negocio y no van al historial. */
+export const NOT_LOGGED = ['/api/asistente'];

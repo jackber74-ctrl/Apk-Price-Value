@@ -1,7 +1,7 @@
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { COOKIE, mwMark, verifySession } from './session';
-import { roleAllows } from './team-core';
+import { NOT_LOGGED, roleAllows } from './team-core';
 
 export async function currentUserId() {
   const store = await cookies();
@@ -34,7 +34,7 @@ export async function requireUser(as?: { path: string; method: string }): Promis
     return NextResponse.json({ error: 'Tu rol en este negocio no permite hacer esto. Pídeselo al dueño.', code: 'team_role' }, { status: 403 });
   }
   const owner = m ? m.owner_id : uid;
-  if (req.method !== 'GET' && req.method !== 'HEAD') await logActivity(owner, uid, req.method, req.path);
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !NOT_LOGGED.includes(req.path)) await logActivity(owner, uid, req.method, req.path);
   return owner;
 }
 
