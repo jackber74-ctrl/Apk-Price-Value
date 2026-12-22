@@ -13,6 +13,10 @@ export type Group = { id: string; icon: string; label: string; feature?: Feature
 /** Todas las opciones de la plataforma, agrupadas. */
 export const GROUPS: Group[] = [
   {
+    id: 'inicio', icon: '📊', label: 'Inicio',
+    items: [{ href: '/app/panel', label: 'Panel financiero' }],
+  },
+  {
     id: 'precios', icon: '🧮', label: 'Precios',
     items: [
       { href: '/app/calculadora', label: 'Calculadora' },
@@ -67,6 +71,7 @@ export const GROUPS: Group[] = [
 
 /** Atajos que se ven siempre: arriba en computador, abajo en el celular. */
 const QUICK: (Item & { icon: string })[] = [
+  { href: '/app/panel', label: 'Inicio', icon: '📊' },
   { href: '/app/calculadora', label: 'Calcular', icon: '🧮' },
   { href: '/app/cotizador', label: 'Cotizar', icon: '📝' },
   { href: '/app/facturacion', label: 'Facturar', icon: '🧾' },

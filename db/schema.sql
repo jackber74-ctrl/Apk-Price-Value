@@ -619,3 +619,15 @@ ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS skip_third BOOLEAN NOT NULL DEFAU
 -- Productos e insumos de la calculadora conectados al inventario.
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS supply_id INTEGER REFERENCES supplies(id) ON DELETE SET NULL;
+
+-- ---------- Panel y alertas ----------
+-- Historial de precios de cada insumo: se guarda un registro cada vez que el precio cambia (para avisar cuando sube).
+CREATE TABLE IF NOT EXISTS supply_price_history (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  supply_id   INTEGER NOT NULL REFERENCES supplies(id) ON DELETE CASCADE,
+  old_price   NUMERIC NOT NULL,
+  new_price   NUMERIC NOT NULL,
+  changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_supply_price_history ON supply_price_history(user_id, supply_id, changed_at);

@@ -51,3 +51,11 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - **Importar** (`src/lib/data-io.ts` + `src/lib/data-import.ts`): clientes y proveedores, productos (con cantidad inicial), insumos, gastos fijos y ventas históricas (comprobante FV con `source = 'venta-importada'`, sin crear facturas). Vista previa con nuevos / actualizados / ya importados. Los asientos importados llevan huella (`source_ref = 'h:…'`) y no se duplican.
 - **Exportar** (`src/lib/acc/export.ts`): paquete para el contador (.zip con Excel, PDF y diario CSV) y movimientos en columnas de Siigo Nube, World Office y Alegra (verificar contra la plantilla vigente de cada programa).
 - **Copia de seguridad** (`src/lib/backup.ts`, `/api/respaldo`): JSON comprimido y firmado con `AUTH_SECRET`; se restaura solo en la misma cuenta, con los mismos ids, en una transacción.
+
+## Panel financiero y automatización (diciembre 2026)
+
+- `/app/panel` (página de inicio de la app): ventas del mes y del año (facturas + ventas históricas importadas, sin IVA), utilidad real, caja y bancos, cartera, cuentas por pagar, cotizaciones abiertas, punto de equilibrio con avance del mes, margen planeado contra margen con costos de hoy y margen real, próximas fechas. Lógica en `src/lib/panel.ts` y `src/lib/panel-core.ts`.
+- Punto de equilibrio = gastos fijos del mes ÷ margen de contribución. El margen es real (ingresos 41 menos costos 6 del año) cuando hay contabilidad con costo de ventas; si no, el planeado de la calculadora avanzada.
+- Alertas: facturas vencidas, cotizaciones aprobadas sin facturar, stock bajo (mínimo del inventario), productos cuyo margen con los costos de hoy quedó bajo el elegido (con el insumo que subió en los últimos 90 días, tabla `supply_price_history`) y declaraciones en los próximos 15 días.
+- Bancos: al subir un extracto, una entrada que coincide con el saldo de una factura y menciona su número o el cliente se registra sola como pago (RC) y queda conciliada. Si solo coincide el valor, queda como sugerencia. «Deshacer» reversa el pago y la factura vuelve a quedar pendiente.
+- Las facturas nuevas o cambiadas se contabilizan al instante (antes esperaban a abrir la contabilidad).

@@ -391,7 +391,7 @@ body.menu-open { overflow: hidden; }
   .footer { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 
   .bottom-bar {
-    display: grid; grid-template-columns: repeat(5, 1fr);
+    display: grid; grid-template-columns: repeat(6, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     background: var(--surface); border-top: 1px solid var(--line);
     padding: 4px 4px calc(env(safe-area-inset-bottom) + 4px);
@@ -419,3 +419,16 @@ body.menu-open { overflow: hidden; }
 .trail li > a:hover { border-color: var(--accent); }
 .trail li.here > div { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .trail-label { font-size: 0.75rem; color: var(--muted); }
+
+/* Panel financiero */
+.bars { position: relative; display: flex; align-items: flex-end; gap: 10px; height: 160px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.bar-col { flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.bar { width: min(44px, 70%); background: var(--accent); border-radius: 4px 4px 0 0; transition: opacity 0.15s; }
+.bar-col:hover .bar { opacity: 0.8; }
+.bars-x { display: flex; gap: 10px; padding: 4px 4px 0; font-size: 0.75rem; color: var(--muted); }
+.bars-x span { flex: 1; text-align: center; }
+.bars-line { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--muted); pointer-events: none; }
+.bars-line span { position: absolute; right: 0; top: -16px; font-size: 0.72rem; color: var(--muted); background: var(--surface); padding: 0 4px; }
+.meter { height: 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.meter > div { height: 100%; background: var(--accent); border-radius: 999px; }
+.warn-text { color: var(--warn); }

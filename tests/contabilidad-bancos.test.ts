@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findMatch, keywordOf, lineHash, mapStatement, ruleMatches, similarity, type Rule } from '../src/lib/acc/bank-core';
+import { findMatch, keywordOf, pickInvoice, lineHash, mapStatement, ruleMatches, similarity, type Rule } from '../src/lib/acc/bank-core';
 
 describe('extractos', () => {
   it('lee débitos y créditos separados y salta filas de título', () => {
@@ -48,5 +48,25 @@ describe('reglas y sugerencias', () => {
     expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: 120_000 }, cands, new Set())?.id).toBe(7);
     expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: -120_000 }, cands, new Set())).toBeNull();
     expect(findMatch({ line_date: '2026-12-06', description: '', reference: '', amount: 120_000 }, cands, new Set([7]))).toBeNull();
+  });
+});
+
+describe('pago de factura desde el banco', () => {
+  const invs = [
+    { id: 1, number: 'A0030', customer: 'Laura Gómez', issue_date: '2026-12-01', balance: 70000 },
+    { id: 2, number: 'A0031', customer: 'Pedro Pérez', issue_date: '2026-12-02', balance: 70000 },
+    { id: 3, number: 'A0032', customer: 'Eventos SAS', issue_date: '2026-12-03', balance: 120000 },
+  ];
+  it('elige la factura que el banco nombra', () => {
+    expect(pickInvoice({ line_date: '2026-12-05', description: 'TRANSF DE LAURA GOMEZ', amount: 70000 }, invs)).toMatchObject({ invoice: { id: 1 }, sure: true });
+    expect(pickInvoice({ line_date: '2026-12-05', description: 'PAGO FACT A0031', amount: 70000 }, invs)).toMatchObject({ invoice: { id: 2 }, sure: true });
+  });
+  it('con un solo saldo igual la sugiere, pero no está segura', () => {
+    expect(pickInvoice({ line_date: '2026-12-05', description: 'ABONO PSE', amount: 120000 }, invs)).toMatchObject({ invoice: { id: 3 }, sure: false });
+  });
+  it('no sugiere si hay dos iguales sin nombre, si es salida o si el pago es anterior a la factura', () => {
+    expect(pickInvoice({ line_date: '2026-12-05', description: 'ABONO', amount: 70000 }, invs)).toBeNull();
+    expect(pickInvoice({ line_date: '2026-12-05', description: 'Laura', amount: -70000 }, invs)).toBeNull();
+    expect(pickInvoice({ line_date: '2026-12-02', description: 'EVENTOS', amount: 120000 }, invs)).toBeNull();
   });
 });

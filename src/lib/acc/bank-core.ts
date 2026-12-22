@@ -95,3 +95,26 @@ export function findMatch(l: StatementLine, candidates: LedgerCandidate[], used:
   }
   return best;
 }
+
+export type InvoiceCandidate = { id: number; number: string; customer: string; issue_date: string; balance: number };
+
+/**
+ * Factura pendiente que un ingreso del banco podría estar pagando: mismo saldo pendiente, emitida antes del pago.
+ * «sure» = el banco menciona el número de la factura o el nombre del cliente (se puede conciliar sola).
+ */
+export function pickInvoice(l: { line_date: string; description: string; reference?: string; amount: number }, invoices: InvoiceCandidate[], used: Set<number> = new Set()) {
+  if (l.amount <= 0) return null;
+  const same = invoices.filter((i) => !used.has(i.id) && Math.abs(Number(i.balance) - l.amount) < 0.01 && i.issue_date <= l.line_date);
+  if (!same.length) return null;
+  const text = ` ${normHeader(`${l.description} ${l.reference ?? ''}`)} `;
+  const mentions = (i: InvoiceCandidate) => {
+    const n = normHeader(i.number).replace(/\s/g, '');
+    if (n && (text.includes(` ${n} `) || text.replace(/\s/g, '').includes(n) && /\d{2,}/.test(n))) return true;
+    const words = normHeader(i.customer).split(' ').filter((w) => w.length >= 4);
+    return words.length > 0 && words.some((w) => text.includes(` ${w} `));
+  };
+  const named = same.filter(mentions);
+  if (named.length === 1) return { invoice: named[0], sure: true };
+  if (same.length === 1) return { invoice: same[0], sure: false };
+  return null;
+}

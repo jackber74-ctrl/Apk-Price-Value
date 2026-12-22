@@ -1,14 +1,15 @@
 // Bancos: importar extractos, aplicar reglas, sugerir y conciliar.
 import { query } from '../db';
-import { cleanCode, round2, type LineInput } from './core';
-import { findMatch, keywordOf, lineHash, ruleMatches, similarity, type LedgerCandidate, type Rule, type StatementLine } from './bank-core';
-import { AccError, accountMap, insertEntry, tx } from './server';
+import { cleanCode, round2, todayCO, type LineInput } from './core';
+import { findMatch, keywordOf, lineHash, pickInvoice, ruleMatches, similarity, type InvoiceCandidate, type LedgerCandidate, type Rule, type StatementLine } from './bank-core';
+import { AccError, accountMap, insertEntry, loadSettings, syncInvoices, tx } from './server';
 
 export type BankLine = StatementLine & {
   id: number; account_code: string; status: string; entry_id: number | null; entry_number: string | null; match_line_id: number | null; rule_id: number | null;
 };
 export type Suggestion =
   | { kind: 'match'; line_id: number; number: string; description: string; entry_date: string }
+  | { kind: 'invoice'; invoice_id: number; number: string; customer: string; sure: boolean }
   | { kind: 'rule'; rule_id: number; rule_name: string; account_code: string; third_id: number | null; cost_center_id: number | null }
   | { kind: 'learned'; account_code: string; third_id: number | null; from: string };
 
@@ -35,7 +36,67 @@ export async function importStatement(uid: number, account: string, lines: State
     created += res.length;
   }
   const auto = await applyAutoRules(uid, code);
-  return { created, duplicates: lines.length - created, auto };
+  const conciliated = await autoReconcile(uid, code);
+  return { created, duplicates: lines.length - created, auto, ...conciliated };
+}
+
+/**
+ * Concilia sola lo que es seguro: movimientos que ya están en libros por el mismo valor (±7 días)
+ * y pagos de facturas cuando el banco nombra la factura o el cliente.
+ */
+export async function autoReconcile(uid: number, account: string) {
+  const { suggestions } = await listBankLines(uid, account, 'pendiente');
+  let enLibros = 0;
+  let facturas = 0;
+  for (const [id, sug] of Object.entries(suggestions)) {
+    try {
+      if (sug.kind === 'match') { await matchLine(uid, Number(id), sug.line_id); enLibros++; }
+      else if (sug.kind === 'invoice' && sug.sure) { await payInvoiceFromBank(uid, Number(id), sug.invoice_id); facturas++; }
+    } catch {
+      // Queda pendiente para revisarla a mano.
+    }
+  }
+  return { enLibros, facturas };
+}
+
+/** Facturas de venta con saldo pendiente (para reconocer sus pagos en el extracto). */
+const pendingInvoices = (uid: number) =>
+  query<InvoiceCandidate>(
+    `SELECT id, number, COALESCE(customer->>'name', '') AS customer, issue_date::text AS issue_date, (total - paid)::float AS balance
+     FROM sales_invoices WHERE user_id = $1 AND status = 'Emitida' AND total > paid ORDER BY issue_date, id`, [uid]);
+
+/**
+ * Registra el pago de una factura con un ingreso del extracto: sube lo pagado de la factura (queda Pagada si se completa),
+ * contabiliza el recibo de caja contra la cuenta del banco y deja el movimiento conciliado.
+ */
+export async function payInvoiceFromBank(uid: number, lineId: number, invoiceId: number) {
+  const l = await pendingLine(uid, lineId);
+  if (l.amount <= 0) throw new AccError('Solo un ingreso puede pagar una factura.');
+  const s = await loadSettings(uid);
+  if (!s.auto_invoices) throw new AccError('Activa la contabilización automática de facturas en Automatización.');
+  await syncInvoices(uid); // la factura (FV) tiene que estar contabilizada antes del recibo
+  await tx(async (c) => {
+    const { rows: [inv] } = await c.query(
+      `SELECT id, number, total::float AS total, paid::float AS paid, status FROM sales_invoices WHERE id = $1 AND user_id = $2 FOR UPDATE`, [invoiceId, uid]);
+    if (!inv || inv.status !== 'Emitida') throw new AccError('La factura no existe o ya no está pendiente.');
+    const amount = round2(Math.abs(l.amount));
+    if (amount > round2(inv.total - inv.paid) + 0.01) throw new AccError(`El valor es mayor que el saldo de la factura ${inv.number}.`);
+    const { rows: [fv] } = await c.query(`SELECT third_id FROM acc_entries WHERE user_id = $1 AND source = 'factura' AND source_ref = $2`, [uid, String(invoiceId)]);
+    if (!fv) throw new AccError(`La factura ${inv.number} aún no está contabilizada.`);
+    const { rows: [{ n }] } = await c.query(`SELECT COUNT(*)::int AS n FROM acc_entries WHERE user_id = $1 AND source = 'pago' AND source_ref LIKE $2`, [uid, `${invoiceId}:%`]);
+    const paid = round2(inv.paid + amount);
+    await c.query(`UPDATE sales_invoices SET paid = $3, status = CASE WHEN $3 >= total THEN 'Pagada' ELSE 'Emitida' END WHERE id = $1 AND user_id = $2`, [invoiceId, uid, paid]);
+    const desc = `Pago factura ${inv.number} (banco)`;
+    const entryId = await insertEntry(c, uid, {
+      type: 'RC', entry_date: l.line_date, description: desc, third_id: fv.third_id,
+      lines: [
+        { account_code: l.account_code, third_id: null, cost_center_id: null, description: desc, debit: amount, credit: 0 },
+        { account_code: s.clientes, third_id: fv.third_id, cost_center_id: null, description: desc, debit: 0, credit: amount },
+      ],
+      source: 'pago', source_ref: `${invoiceId}:${n + 1}`,
+    });
+    await c.query(`UPDATE acc_bank_lines SET status = 'conciliado', entry_id = $3 WHERE id = $1 AND user_id = $2`, [lineId, uid, entryId]);
+  });
 }
 
 const rulesOf = (uid: number) => query<Rule>('SELECT * FROM acc_rules WHERE user_id = $1 AND active ORDER BY id', [uid]);
@@ -76,6 +137,8 @@ export async function listBankLines(uid: number, account: string, status: string
   if (pending.length) {
     const candidates = await ledgerCandidates(uid, code);
     const used = new Set<number>();
+    const usedInv = new Set<number>();
+    const invoices = await pendingInvoices(uid);
     const rules = await rulesOf(uid);
     const history = await query<{ description: string; account_code: string; third_id: number | null }>(
       `SELECT b.description, l.account_code, l.third_id FROM acc_bank_lines b JOIN acc_lines l ON l.entry_id = b.entry_id AND l.account_code <> b.account_code
@@ -87,6 +150,12 @@ export async function listBankLines(uid: number, account: string, status: string
       if (m) {
         used.add(m.id);
         suggestions[l.id] = { kind: 'match', line_id: m.id, number: m.number, description: m.description, entry_date: m.entry_date };
+        continue;
+      }
+      const inv = pickInvoice(l, invoices, usedInv);
+      if (inv) {
+        usedInv.add(inv.invoice.id);
+        suggestions[l.id] = { kind: 'invoice', invoice_id: inv.invoice.id, number: inv.invoice.number, customer: inv.invoice.customer, sure: inv.sure };
         continue;
       }
       const r = rules.find((x) => ruleMatches(x, l));
@@ -184,18 +253,39 @@ export async function ignoreLine(uid: number, id: number) {
   await query(`UPDATE acc_bank_lines SET status = 'ignorado' WHERE id = $1 AND user_id = $2`, [id, uid]);
 }
 
-/** Deshace una conciliación: si el comprobante lo creó la conciliación, se anula. */
+/** Deshace una conciliación: si el comprobante lo creó la conciliación, se anula; si fue el pago de una factura, se devuelve el abono. */
 export async function undoLine(uid: number, id: number) {
-  const [l] = await query<{ entry_id: number | null; status: string }>('SELECT entry_id, status FROM acc_bank_lines WHERE id = $1 AND user_id = $2', [id, uid]);
+  const [l] = await query<{ entry_id: number | null; status: string; account_code: string; amount: number }>(
+    'SELECT entry_id, status, account_code, amount::float AS amount FROM acc_bank_lines WHERE id = $1 AND user_id = $2', [id, uid]);
   if (!l) throw new AccError('El movimiento no existe.');
   await tx(async (c) => {
-    if (l.entry_id) await c.query(`UPDATE acc_entries SET status = 'Anulado' WHERE id = $1 AND user_id = $2 AND source = 'banco'`, [l.entry_id, uid]);
+    const { rows: [e] } = l.entry_id ? await c.query(`SELECT id, source, source_ref, third_id FROM acc_entries WHERE id = $1 AND user_id = $2`, [l.entry_id, uid]) : { rows: [] };
+    if (e?.source === 'pago') {
+      // Pago de factura registrado desde el banco: se reversa con otro recibo (así la cartera y la factura quedan como antes).
+      const invoiceId = parseInt(String(e.source_ref), 10);
+      const amount = round2(Math.abs(l.amount));
+      const s = await loadSettings(uid);
+      const { rows: [inv] } = await c.query(`SELECT number, paid::float AS paid, status FROM sales_invoices WHERE id = $1 AND user_id = $2 FOR UPDATE`, [invoiceId, uid]);
+      if (inv && inv.status !== 'Anulada') {
+        const { rows: [{ n }] } = await c.query(`SELECT COUNT(*)::int AS n FROM acc_entries WHERE user_id = $1 AND source = 'pago' AND source_ref LIKE $2`, [uid, `${invoiceId}:%`]);
+        await c.query(`UPDATE sales_invoices SET paid = GREATEST(paid - $3, 0), status = 'Emitida' WHERE id = $1 AND user_id = $2`, [invoiceId, uid, amount]);
+        const desc = `Reverso pago factura ${inv.number} (banco)`;
+        await insertEntry(c, uid, {
+          type: 'RC', entry_date: todayCO(), description: desc, third_id: e.third_id,
+          lines: [
+            { account_code: s.clientes, third_id: e.third_id, cost_center_id: null, description: desc, debit: amount, credit: 0 },
+            { account_code: l.account_code, third_id: null, cost_center_id: null, description: desc, debit: 0, credit: amount },
+          ],
+          source: 'pago', source_ref: `${invoiceId}:${n + 1}`,
+        });
+      }
+    } else if (l.entry_id) await c.query(`UPDATE acc_entries SET status = 'Anulado' WHERE id = $1 AND user_id = $2 AND source = 'banco'`, [l.entry_id, uid]);
     await c.query(`UPDATE acc_bank_lines SET status = 'pendiente', entry_id = NULL, match_line_id = NULL, rule_id = NULL WHERE id = $1 AND user_id = $2`, [id, uid]);
   });
 }
 
 /** Aplica todas las sugerencias de una vez (coincidencias en libros, reglas y lo aprendido). */
-export async function applySuggestions(uid: number, account: string, kinds: string[] = ['match', 'rule', 'learned']) {
+export async function applySuggestions(uid: number, account: string, kinds: string[] = ['match', 'invoice', 'rule', 'learned']) {
   const { suggestions } = await listBankLines(uid, account, 'pendiente');
   let done = 0;
   const errors: string[] = [];
@@ -203,6 +293,7 @@ export async function applySuggestions(uid: number, account: string, kinds: stri
     if (!kinds.includes(s.kind)) continue;
     try {
       if (s.kind === 'match') await matchLine(uid, Number(id), s.line_id);
+      else if (s.kind === 'invoice') await payInvoiceFromBank(uid, Number(id), s.invoice_id);
       else await categorize(uid, Number(id), { account_code: s.account_code, third_id: s.third_id, cost_center_id: s.kind === 'rule' ? s.cost_center_id : null, rule_id: s.kind === 'rule' ? s.rule_id : undefined });
       done++;
     } catch (e) {
