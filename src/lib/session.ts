@@ -55,3 +55,10 @@ export const cookieOptions = {
   path: '/',
   maxAge: MAX_AGE,
 };
+
+/** Marca secreta que pone el middleware para que las rutas confíen en la ruta y el método que reciben (funciona en edge y en Node). */
+export async function mwMark() {
+  const data = new TextEncoder().encode(`mw:${process.env.AUTH_SECRET ?? ''}`);
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return Array.from(d.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
+}

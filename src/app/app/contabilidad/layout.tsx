@@ -8,6 +8,7 @@ const TABS = [
   { href: '/app/contabilidad', label: 'Resumen' },
   { href: '/app/contabilidad/comprobantes', label: 'Comprobantes' },
   { href: '/app/contabilidad/compras', label: 'Compras y gastos' },
+  { href: '/app/contabilidad/soporte', label: 'Documento soporte' },
   { href: '/app/contabilidad/bancos', label: 'Bancos' },
   { href: '/app/contabilidad/inventario', label: 'Inventario' },
   { href: '/app/contabilidad/informes', label: 'Informes' },

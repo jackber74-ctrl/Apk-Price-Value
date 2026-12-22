@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { api, list } from '@/lib/client';
 import DocTrail from '@/components/DocTrail';
+import Attachments from '@/components/Attachments';
 import { money } from '@/lib/format';
 import { AUTO_SOURCES, ENTRY_TYPES, MANUAL_TYPES, round2, type Account } from '@/lib/acc/core';
 import { downloadXlsx, printPdf } from '@/lib/acc/download';
@@ -262,6 +263,7 @@ function Comprobantes() {
           </p>
           {view.description && <p>{view.description}</p>}
           <DocTrail key={view.id} tipo="comprobante" id={view.id} current={view.number} />
+          <Attachments key={`a${view.id}`} tipo="comprobante" id={view.id} />
           <div className="table-wrap">
             <table className="acc-table">
               <thead><tr><th>Cuenta</th><th>Nombre</th><th>Tercero</th><th>Centro</th><th>Detalle</th><th className="num">Débito</th><th className="num">Crédito</th></tr></thead>

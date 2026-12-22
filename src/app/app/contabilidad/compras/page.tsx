@@ -7,6 +7,7 @@ import type { Account } from '@/lib/acc/core';
 import { parseAmount } from '@/lib/acc/io';
 import { downloadXlsx } from '@/lib/acc/download';
 import DocTrail from '@/components/DocTrail';
+import Attachments from '@/components/Attachments';
 import type { Purchase } from '@/lib/acc/purchases';
 import { PERSON_TYPES, WH_CONCEPTS, agingBucket, purchaseTotals, suggestConcept, type PersonType, type TaxSettings } from '@/lib/acc/tax';
 
@@ -121,6 +122,14 @@ export default function Compras() {
     setOpen(true);
     setMsg('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  async function supportDoc(r: { id: number }) {
+    try {
+      const d = await api<{ id: number }>('/api/soporte', { method: 'POST', body: { compra_id: r.id } });
+      window.location.href = `/app/contabilidad/soporte?id=${d.id}`;
+    } catch (e) {
+      window.alert((e as Error).message);
+    }
   }
   async function annul(p: Purchase) {
     if (!window.confirm('¿Anular esta compra? Su comprobante y sus pagos quedan sin efecto.')) return;
@@ -254,6 +263,7 @@ export default function Compras() {
         }])}>Exportar a Excel</button>
       </div>
       {trailId && <DocTrail key={trailId} tipo="compra" id={trailId} current={rows.find((r) => r.id === trailId)?.number || `#${trailId}`} />}
+      {trailId && <section className="card"><Attachments key={`a${trailId}`} tipo="compra" id={trailId} title="Soportes de la compra" /></section>}
       <div className="table-wrap">
         <table>
           <thead><tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>Vence</th><th className="num">Total</th><th className="num">Saldo</th><th>Estado</th><th /></tr></thead>
@@ -269,8 +279,9 @@ export default function Compras() {
                   <td className="num">{money(Number(r.total))}</td><td className="num">{r.status === 'Anulada' ? '' : money(pending)}</td>
                   <td><span className={`badge ${r.status === 'Anulada' ? 'bad' : r.status === 'Pendiente' ? 'warn' : ''}`}>{r.status}</span></td>
                   <td>
-                    <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos</button>
+                    <button type="button" className="ghost" onClick={() => setTrailId(trailId === r.id ? null : r.id)}>Vínculos y soportes</button>
                     {r.status === 'Pendiente' && <button type="button" className="ghost" onClick={() => pay(r)}>Pagar</button>}
+                    {r.status !== 'Anulada' && Number(r.iva) === 0 && <button type="button" className="ghost" title="Para compras a quien no factura" onClick={() => supportDoc(r)}>Doc. soporte</button>}
                     {r.status !== 'Anulada' && Number(r.paid) === 0 && <button type="button" className="ghost" onClick={() => correct(r)}>Corregir</button>}
                     {r.status !== 'Anulada' && <button type="button" className="danger" onClick={() => annul(r)}>Anular</button>}
                   </td>

@@ -665,3 +665,108 @@ CREATE TABLE IF NOT EXISTS pos_closings (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_pos_closings_user ON pos_closings(user_id, close_date);
+
+-- Equipo: otras personas trabajan en el negocio del dueño con un rol (admin, contador, vendedor).
+CREATE TABLE IF NOT EXISTS team_members (
+  id          SERIAL PRIMARY KEY,
+  owner_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_id   INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL DEFAULT '',
+  role        TEXT NOT NULL DEFAULT 'vendedor',
+  token_hash  TEXT UNIQUE,
+  revoked     BOOLEAN NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  accepted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_team_owner ON team_members(owner_id);
+CREATE INDEX IF NOT EXISTS idx_team_member ON team_members(member_id);
+-- Historial de cambios: quién hizo qué y cuándo (lo llena requireUser en cada escritura).
+CREATE TABLE IF NOT EXISTS activity_log (
+  id         BIGSERIAL PRIMARY KEY,
+  owner_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  actor_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  method     TEXT NOT NULL,
+  path       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_activity_owner ON activity_log(owner_id, created_at DESC);
+
+-- Soportes adjuntos (foto o PDF de la factura de compra, recibos, extractos). Se guardan en la base para no depender de otro servicio.
+CREATE TABLE IF NOT EXISTS attachments (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type    TEXT NOT NULL,
+  doc_id      INTEGER NOT NULL,
+  name        TEXT NOT NULL,
+  mime        TEXT NOT NULL,
+  size        INTEGER NOT NULL,
+  data        BYTEA NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_doc ON attachments(user_id, doc_type, doc_id);
+
+-- Nómina: empleados, liquidaciones por período (las líneas quedan guardadas en JSON) y su asiento contable.
+CREATE TABLE IF NOT EXISTS employees (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  doc_type    TEXT NOT NULL DEFAULT 'CC',
+  doc         TEXT NOT NULL DEFAULT '',
+  position    TEXT NOT NULL DEFAULT '',
+  salary      NUMERIC NOT NULL DEFAULT 0,
+  integral    BOOLEAN NOT NULL DEFAULT false,
+  start_date  DATE,
+  end_date    DATE,
+  arl_class   INTEGER NOT NULL DEFAULT 1,
+  eps         TEXT NOT NULL DEFAULT '',
+  afp         TEXT NOT NULL DEFAULT '',
+  arl         TEXT NOT NULL DEFAULT '',
+  ccf         TEXT NOT NULL DEFAULT '',
+  phone       TEXT NOT NULL DEFAULT '',
+  email       TEXT NOT NULL DEFAULT '',
+  bank_account TEXT NOT NULL DEFAULT '',
+  active      BOOLEAN NOT NULL DEFAULT true,
+  third_id    INTEGER REFERENCES acc_thirds(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_employees_user ON employees(user_id);
+CREATE TABLE IF NOT EXISTS payroll_runs (
+  id           SERIAL PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period_start DATE NOT NULL,
+  period_end   DATE NOT NULL,
+  kind         TEXT NOT NULL DEFAULT 'Mensual',
+  status       TEXT NOT NULL DEFAULT 'Borrador',
+  lines        JSONB NOT NULL DEFAULT '[]',
+  totals       JSONB NOT NULL DEFAULT '{}',
+  entry_id     INTEGER,
+  notes        TEXT NOT NULL DEFAULT '',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_payroll_user ON payroll_runs(user_id, period_end);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS payroll_settings JSONB NOT NULL DEFAULT '{}';
+
+-- Documento soporte en compras a quienes no facturan (persona natural no obligada). Sale de una compra ya registrada; no vuelve a contabilizar.
+CREATE TABLE IF NOT EXISTS support_docs (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  purchase_id INTEGER REFERENCES acc_purchases(id) ON DELETE SET NULL,
+  seq         INTEGER NOT NULL,
+  number      TEXT NOT NULL,
+  issue_date  DATE NOT NULL DEFAULT CURRENT_DATE,
+  seller      JSONB NOT NULL DEFAULT '{}',
+  buyer       JSONB NOT NULL DEFAULT '{}',
+  lines       JSONB NOT NULL DEFAULT '[]',
+  subtotal    NUMERIC NOT NULL DEFAULT 0,
+  retefuente  NUMERIC NOT NULL DEFAULT 0,
+  reteiva     NUMERIC NOT NULL DEFAULT 0,
+  reteica     NUMERIC NOT NULL DEFAULT 0,
+  total       NUMERIC NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'Emitido',
+  dian_cuds   TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_support_docs_number ON support_docs(user_id, number);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_support_docs_purchase ON support_docs(user_id, purchase_id) WHERE status <> 'Anulado';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ds_config JSONB NOT NULL DEFAULT '{}';

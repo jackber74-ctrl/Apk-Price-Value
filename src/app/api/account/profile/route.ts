@@ -5,8 +5,9 @@ import { isHex, isLogo } from '@/lib/brand';
 
 const COLS = 'name, logo, brand_color, biz_nit, biz_phone, biz_email, biz_address, biz_pay_info';
 
+// Esta ruta no pasa por el middleware: se pide el equipo a mano para que quien trabaja en otro negocio vea y edite (si su rol lo permite) los datos de ese negocio.
 export async function GET() {
-  const uid = await requireUser();
+  const uid = await requireUser({ path: '/api/account/profile', method: 'GET' });
   if (uid instanceof NextResponse) return uid;
   const [profile] = await query(`SELECT ${COLS} FROM users WHERE id = $1`, [uid]);
   return NextResponse.json({ profile });
@@ -14,7 +15,7 @@ export async function GET() {
 
 /** Guarda el logo y los datos del negocio que salen en las cotizaciones. */
 export async function PUT(req: Request) {
-  const uid = await requireUser();
+  const uid = await requireUser({ path: '/api/account/profile', method: 'PUT' });
   if (uid instanceof NextResponse) return uid;
   const b = await req.json().catch(() => ({}));
   const logo = b.logo ? String(b.logo) : null;

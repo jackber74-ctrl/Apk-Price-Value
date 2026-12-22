@@ -451,3 +451,9 @@ body.menu-open { overflow: hidden; }
 .pos-tile:hover { border-color: var(--accent); }
 .pos-tile strong { font-size: .92rem; line-height: 1.2; }
 @media print { .ticket { max-width: 80mm; border: 0; box-shadow: none; } }
+.biz-switch { display: grid; gap: 4px; padding: 0 16px 8px; }
+.biz-chip { color: var(--accent); font-weight: 600; }
+.attachments { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+label.check { display: flex; align-items: flex-start; gap: 8px; color: var(--ink); font-size: .92rem; margin: 8px 0; }
+label.check input { width: auto; margin-top: 3px; }
+@media print { .payslip { break-inside: avoid; } }
