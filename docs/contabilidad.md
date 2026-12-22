@@ -81,3 +81,13 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - **Acceso para el contador** (`acc_shares`, `src/lib/acc/share.ts`): enlace `/contador/<token>` de solo lectura, con vencimiento y revocable; solo se guarda el hash del token. Ve informes, revisión, paquete y exógena. Deja de funcionar si el dueño baja de plan.
 - **Exógena** (`src/lib/acc/exogena.ts`): borrador de 1001, 1007, 1008 y 1009 por tercero con DV, cuantías menores agrupadas en 222222222. Es un borrador: los conceptos y topes deben confirmarse con la resolución del año y el prevalidador DIAN.
 - **Punto de venta** (`/app/pos`, `src/lib/pos.ts`, tabla `pos_closings`): catálogo de cálculos guardados, productos e inventario (lector de código de barras por el campo de búsqueda), cobro con cambio, cada venta es una factura de contado que se contabiliza sola; caja del día por medio de pago y cierre de caja con diferencia.
+
+## Equipo, historial, soportes, nómina, documento soporte y asistente (PR #30)
+
+- **Equipo** (`team_members`, `src/lib/team*.ts`, `/app/equipo`): invitación por enlace de un solo uso con rol administrador, contador o vendedor. La cookie `apv_biz` elige el negocio; `requireUser` devuelve el id del dueño y revisa el rol con la ruta y el método que pone el middleware (firmados con `mwMark`, el navegador no puede falsificarlos). Las rutas fuera del middleware (`/api/account`, `/api/auth`) siempre son de la persona misma, salvo el perfil.
+- **Historial de cambios** (`activity_log`, `/app/actividad`): cada escritura que pasa por `requireUser` queda con quién, qué y cuándo.
+- **Soportes adjuntos** (`attachments`, `<Attachments>`): en la base, 4 MB por archivo y 500 MB por negocio; las fotos se achican en el navegador.
+- **Nómina** (`src/lib/nomina*.ts`, `/app/nomina`): valores 2025–2027, jornada 44/42 h y recargo dominical por fecha, aportes con redondeo PILA, exoneración art. 114-1, provisiones, desprendibles, PILA por entidad, comprobante NE (`source = 'nomina'`) y CUNE por empleado.
+- **Documento soporte** (`support_docs`, `/app/contabilidad/soporte`): sale de una compra sin IVA; numeración DIAN propia y CUDS. No contabiliza (la compra ya lo hizo).
+- **Factura electrónica desde Facturación**: `POST /api/facturas/:id/electronica` con el proveedor de Mi cuenta (Factus); guarda número y CUFE.
+- **Asistente** (`src/lib/assistant.ts`, `/app/asistente`): Claude con `ANTHROPIC_API_KEY` (modelo `ASSISTANT_MODEL`, límite `ASSISTANT_DAILY_LIMIT`, uso en `ai_usage`); sin clave responde con «¿Cómo voy?» y alertas.
