@@ -20,7 +20,7 @@ export default function Terceros() {
     <>
       <div className="page-head">
         <h1>Terceros</h1>
-        <p className="muted">Clientes, proveedores, empleados y entidades. Los clientes de tus facturas se crean solos al contabilizarlas.</p>
+        <p className="muted">Clientes, proveedores, empleados y entidades. Es un solo directorio con el cotizador, la facturación y los proveedores de la calculadora: lo que agregues o corrijas aquí aparece allá, y al revés.</p>
       </div>
       {error && <div className="alert bad">{error}</div>}
       <CrudTable<Third>

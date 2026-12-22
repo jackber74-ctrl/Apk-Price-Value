@@ -43,3 +43,11 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 
 ## Variables de entorno nuevas
 - `CRON_SECRET` (obligatoria para el trabajo diario), `RESEND_API_KEY` y `MAIL_FROM` (opcionales, para correos).
+
+## Módulos vinculados, importar y exportar
+- **Directorio único** (`src/lib/links.ts`): `acc_thirds.customer_id` / `supplier_id` enlazan cada tercero con su cliente del cotizador y su proveedor. `syncDirectory` completa lo que falte en cada lado al listar o guardar (por documento; sin documento, por nombre). Editar en un módulo copia los datos al otro; borrar en uno solo lo quita de ese módulo (`skip_*`).
+- **Trazabilidad**: `GET /api/vinculos?tipo=cotizacion|factura|comprobante|compra&id=` devuelve la cadena cotización → factura → factura DIAN → FV / RC / NC / costo de venta → banco conciliado. El componente `DocTrail` la muestra en el cotizador, la factura, el comprobante y las compras.
+- **Inventario conectado**: «Traer productos e insumos de la calculadora» crea los `acc_items` que falten (`product_id` / `supply_id`).
+- **Importar** (`src/lib/data-io.ts` + `src/lib/data-import.ts`): clientes y proveedores, productos (con cantidad inicial), insumos, gastos fijos y ventas históricas (comprobante FV con `source = 'venta-importada'`, sin crear facturas). Vista previa con nuevos / actualizados / ya importados. Los asientos importados llevan huella (`source_ref = 'h:…'`) y no se duplican.
+- **Exportar** (`src/lib/acc/export.ts`): paquete para el contador (.zip con Excel, PDF y diario CSV) y movimientos en columnas de Siigo Nube, World Office y Alegra (verificar contra la plantilla vigente de cada programa).
+- **Copia de seguridad** (`src/lib/backup.ts`, `/api/respaldo`): JSON comprimido y firmado con `AUTH_SECRET`; se restaura solo en la misma cuenta, con los mismos ids, en una transacción.

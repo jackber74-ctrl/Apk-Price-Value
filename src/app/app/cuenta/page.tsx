@@ -8,6 +8,7 @@ import { usePlan } from '@/lib/use-plan';
 import { PLANS } from '@/lib/plans';
 import SubscriptionRow from '@/components/SubscriptionRow';
 import EInvoiceSettings from '@/components/EInvoiceSettings';
+import BackupPanel from '@/components/BackupPanel';
 
 type Profile = { name: string; logo: string | null; brand_color: string | null; biz_nit: string; biz_phone: string; biz_email: string; biz_address: string };
 
@@ -124,6 +125,8 @@ export default function Cuenta() {
       )}
 
       {plan.loaded && plan.plan !== 'free' && <EInvoiceSettings />}
+
+      <BackupPanel />
 
       <section className="card">
         <h2>Descargar mis datos</h2>

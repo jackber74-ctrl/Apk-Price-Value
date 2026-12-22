@@ -7,6 +7,7 @@ import CrudTable from '@/components/CrudTable';
 import { api, create, list, remove, update } from '@/lib/client';
 import { money } from '@/lib/format';
 import EstimateDoc, { type DocProfile } from '@/components/EstimateDoc';
+import DocTrail from '@/components/DocTrail';
 import InvoicePanel, { type FullCustomer, type InvoiceRow } from '@/components/InvoicePanel';
 import { STATUSES, estimateTotals, type EstimateItem } from '@/lib/estimate';
 
@@ -215,6 +216,7 @@ function Cotizador() {
           )}
         </section>
 
+        {draft.id && <DocTrail tipo="cotizacion" id={draft.id} current={draft.number} />}
         <section className="card no-print">
           <h2>Productos y servicios</h2>
           <div className="table-wrap">

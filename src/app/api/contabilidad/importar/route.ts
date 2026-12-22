@@ -2,12 +2,16 @@ import { NextResponse } from 'next/server';
 import { jsonError } from '@/lib/auth';
 import { accUser } from '@/lib/acc/api';
 import { mapAccounts, mapEntries, mapThirds } from '@/lib/acc/io';
-import { ensureSetup, importAccounts, importEntries, importThirds } from '@/lib/acc/server';
+import { AccError, ensureSetup, importAccounts, importEntries, importThirds } from '@/lib/acc/server';
+import { mapFixedCosts, mapProducts, mapSales, mapSupplies } from '@/lib/data-io';
+import { importFixedCosts, importProducts, importSales, importSupplies } from '@/lib/data-import';
 
 /**
  * Importa una tabla ya leída en el navegador (CSV o Excel convertido a filas).
- * Body: { tipo: 'cuentas' | 'terceros' | 'asientos', tabla: string[][], probar?: boolean }
- * Con probar=true solo revisa y devuelve una vista previa, sin guardar.
+ * Body: { tipo, tabla: string[][], probar?: boolean }
+ * tipo: cuentas | terceros | asientos | productos | insumos | gastos | ventas
+ * Con probar=true solo revisa y devuelve una vista previa (cuántos son nuevos, cuántos se actualizan o ya estaban), sin guardar.
+ * Respuesta: { total, nuevos, actualizados, omitidos, preview, errors }
  */
 export async function POST(req: Request) {
   const uid = await accUser();
@@ -17,22 +21,49 @@ export async function POST(req: Request) {
   if (table.length < 2) return jsonError('El archivo está vacío o solo tiene encabezados.');
   await ensureSetup(uid);
   const dry = b.probar === true;
-  if (b.tipo === 'cuentas') {
-    const m = mapAccounts(table);
-    if (dry) return NextResponse.json({ total: m.rows.length, preview: m.rows.slice(0, 10), errors: m.errors });
-    return NextResponse.json({ created: await importAccounts(uid, m.rows), errors: m.errors });
-  }
-  if (b.tipo === 'terceros') {
-    const m = mapThirds(table);
-    if (dry) return NextResponse.json({ total: m.rows.length, preview: m.rows.slice(0, 10), errors: m.errors });
-    const r = await importThirds(uid, m.rows);
-    return NextResponse.json({ ...r, errors: m.errors });
-  }
-  if (b.tipo === 'asientos') {
-    const m = mapEntries(table);
-    if (dry) return NextResponse.json({ total: m.rows.length, preview: m.rows.slice(0, 10), errors: m.errors });
-    const r = await importEntries(uid, m.rows);
-    return NextResponse.json({ created: r.created, errors: [...m.errors, ...r.errors] });
+  const reply = (rows: unknown[], r: { nuevos: number; actualizados?: number; omitidos?: number }, errors: string[]) =>
+    NextResponse.json({ total: rows.length, nuevos: r.nuevos, actualizados: r.actualizados ?? 0, omitidos: r.omitidos ?? 0, preview: rows.slice(0, 10), errors });
+  try {
+    switch (b.tipo) {
+      case 'cuentas': {
+        const m = mapAccounts(table);
+        const n = dry ? m.rows.length : await importAccounts(uid, m.rows);
+        return reply(m.rows, { nuevos: n }, m.errors);
+      }
+      case 'terceros': {
+        const m = mapThirds(table);
+        const r = await importThirds(uid, m.rows, dry);
+        return reply(m.rows, { nuevos: r.created, actualizados: r.updated }, m.errors);
+      }
+      case 'asientos': {
+        const m = mapEntries(table);
+        const r = await importEntries(uid, m.rows, dry);
+        return reply(m.rows, { nuevos: r.created, omitidos: r.skipped }, [...m.errors, ...r.errors]);
+      }
+      case 'productos': {
+        const m = mapProducts(table);
+        const r = await importProducts(uid, m.rows, dry);
+        return reply(m.rows, r, [...m.errors, ...r.avisos]);
+      }
+      case 'insumos': {
+        const m = mapSupplies(table);
+        const r = await importSupplies(uid, m.rows, dry);
+        return reply(m.rows, r, [...m.errors, ...r.avisos]);
+      }
+      case 'gastos': {
+        const m = mapFixedCosts(table);
+        const r = await importFixedCosts(uid, m.rows, dry);
+        return reply(m.rows, r, [...m.errors, ...r.avisos]);
+      }
+      case 'ventas': {
+        const m = mapSales(table);
+        const r = await importSales(uid, m.rows, dry);
+        return reply(m.rows, r, [...m.errors, ...r.avisos]);
+      }
+    }
+  } catch (e) {
+    if (e instanceof AccError) return jsonError(e.message);
+    throw e;
   }
   return jsonError('Tipo de importación no válido.');
 }

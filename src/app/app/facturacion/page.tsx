@@ -10,6 +10,7 @@ import type { EstimateItem } from '@/lib/estimate';
 import type { DocProfile } from '@/components/EstimateDoc';
 import SalesInvoiceDoc from '@/components/SalesInvoiceDoc';
 import DianExportPanel from '@/components/DianExportPanel';
+import DocTrail from '@/components/DocTrail';
 import {
   PAYMENT_FORMS, PAYMENT_MEANS, REGIMES, addDays, paidAmount, invoiceProblem, invoiceTotals,
   type InvoiceConfig, type InvoiceParty, type InvoiceSeller, type Regime, type SalesInvoice,
@@ -273,6 +274,7 @@ function Facturacion() {
         {showDian && opened.status !== 'Anulada' && (
           <DianExportPanel invoice={opened} onSaved={(row) => setInvoices((p) => p.map((x) => (x.id === row.id ? row : x)))} />
         )}
+        <DocTrail tipo="factura" id={opened.id} current={opened.number} />
         <SalesInvoiceDoc logo={profile?.logo ?? null} brandColor={profile?.brand_color ?? null} doc={opened} />
         <p className="muted small no-print">
           Estado: <strong>{opened.status}</strong>. Una factura emitida no se edita ni se borra para no romper la numeración; si tiene un error, anúlala y emite otra.

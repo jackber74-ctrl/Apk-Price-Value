@@ -38,6 +38,18 @@ export default function Inventario() {
   const total = items.reduce((a, i) => a + i.value, 0);
   const low = active.filter((i) => i.min_stock > 0 && i.stock <= i.min_stock);
 
+  async function linkCalc() {
+    setError(''); setMsg('');
+    try {
+      const r = await api<{ creados: number; enlazados: number }>('/api/contabilidad/inventario/vincular', { method: 'POST' });
+      setMsg(r.creados || r.enlazados
+        ? `Listo: ${r.creados} producto(s) nuevo(s) y ${r.enlazados} enlazado(s). Las facturas con esos nombres descuentan unidades y registran el costo real.`
+        : 'Todos los productos e insumos de la calculadora ya están en el inventario.');
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
   async function saveItem() {
     if (!form) return;
     setError(''); setMsg('');
@@ -113,6 +125,7 @@ export default function Inventario() {
       <section className="card">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button type="button" onClick={() => { setForm(blankItem()); setMove(null); }}>+ Nuevo producto</button>
+          <button type="button" className="ghost" title="Crea en el inventario los productos e insumos de la calculadora que falten, sin duplicar" onClick={linkCalc}>Traer productos e insumos de la calculadora</button>
           <button type="button" className="ghost" disabled={!active.length} onClick={() => { setMove({ ...blankMove(), item_id: String(active[0]?.id ?? '') }); setForm(null); }}>Entrada o ajuste</button>
           <button type="button" className="ghost" disabled={!items.length} onClick={exportList}>Exportar a Excel</button>
         </div>
