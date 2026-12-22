@@ -444,3 +444,10 @@ body.menu-open { overflow: hidden; }
 .find-kind { font-size: 0.72rem; color: var(--muted); min-width: 74px; }
 .insights { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .insights li { line-height: 1.45; }
+
+/* Punto de venta */
+.pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; max-height: 60vh; overflow: auto; }
+.pos-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; min-height: 74px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.pos-tile:hover { border-color: var(--accent); }
+.pos-tile strong { font-size: .92rem; line-height: 1.2; }
+@media print { .ticket { max-width: 80mm; border: 0; box-shadow: none; } }

@@ -73,3 +73,11 @@ Está en `/app/contabilidad` y lo incluye el plan Pro+Plus (función `advanced`)
 - Cobros: `src/lib/collect.ts` arma el recordatorio de una factura y el estado de cuenta para WhatsApp (wa.me) o correo; usa `users.biz_pay_info` («Cómo te pagan» en Mi cuenta).
 - Buscador global (botón Buscar o Ctrl+K, `QuickFind` + `/api/buscar`): acciones rápidas y datos de clientes, facturas, cotizaciones, cálculos, productos, insumos, compras, terceros y cuentas. `?nueva=1` / `?nuevo=1` abren el formulario vacío.
 - Extractos: sin encabezado (columnas adivinadas por contenido, `guessStatement`), fechas AAAAMMDD, con hora o con mes en letras.
+
+## Herramientas para el contador (PR #30)
+
+- **Revisión y cierre** (`/app/contabilidad/revision`, `src/lib/acc/review.ts`): revisa sola los libros (asientos sin contabilizar o descuadrados, saldos contra su naturaleza, fechas futuras, terceros faltantes o duplicados, saltos en la numeración, extractos sin conciliar, inventario negativo, exceso de «Diversos») y lleva la lista de cierre del mes. Cerrar el mes guarda `users.acc_locked_until`: `insertEntry`, `updateEntry`, `voidEntry` y la emisión de facturas rechazan fechas en un período cerrado (salvo el asiento de cierre).
+- **Cuenta sugerida** (`src/lib/acc/suggest.ts`, `/api/contabilidad/sugerir-cuenta`): al escribir el detalle de una compra propone la cuenta: primero lo que el usuario ya usó, luego reglas por palabras clave, luego la cuenta más usada con ese proveedor.
+- **Acceso para el contador** (`acc_shares`, `src/lib/acc/share.ts`): enlace `/contador/<token>` de solo lectura, con vencimiento y revocable; solo se guarda el hash del token. Ve informes, revisión, paquete y exógena. Deja de funcionar si el dueño baja de plan.
+- **Exógena** (`src/lib/acc/exogena.ts`): borrador de 1001, 1007, 1008 y 1009 por tercero con DV, cuantías menores agrupadas en 222222222. Es un borrador: los conceptos y topes deben confirmarse con la resolución del año y el prevalidador DIAN.
+- **Punto de venta** (`/app/pos`, `src/lib/pos.ts`, tabla `pos_closings`): catálogo de cálculos guardados, productos e inventario (lector de código de barras por el campo de búsqueda), cobro con cambio, cada venta es una factura de contado que se contabiliza sola; caja del día por medio de pago y cierre de caja con diferencia.

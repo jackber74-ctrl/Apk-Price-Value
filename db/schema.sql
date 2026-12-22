@@ -623,6 +623,10 @@ ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS supply_id INTEGER REFERENCES supp
 -- ---------- Cobros: cómo le pagan al negocio (cuentas, Nequi, llave Bre-B); sale en los recordatorios de cobro.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS biz_pay_info TEXT NOT NULL DEFAULT '';
 
+-- Cierre de mes: período bloqueado y pasos marcados a mano por mes ({"2026-11": ["ventas", …]}).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS acc_locked_until DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS acc_close_marks JSONB NOT NULL DEFAULT '{}';
+
 -- Panel y alertas ----------
 -- Historial de precios de cada insumo: se guarda un registro cada vez que el precio cambia (para avisar cuando sube).
 CREATE TABLE IF NOT EXISTS supply_price_history (
@@ -634,3 +638,30 @@ CREATE TABLE IF NOT EXISTS supply_price_history (
   changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_supply_price_history ON supply_price_history(user_id, supply_id, changed_at);
+
+-- Acceso de solo lectura para el contador: enlace con token (se guarda solo el hash), con vencimiento.
+CREATE TABLE IF NOT EXISTS acc_shares (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL DEFAULT '',
+  token_hash  TEXT NOT NULL UNIQUE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  revoked     BOOLEAN NOT NULL DEFAULT false,
+  last_used   TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_acc_shares_user ON acc_shares(user_id);
+
+-- Punto de venta: cierres de caja diarios (lo esperado por medio de pago contra lo contado).
+CREATE TABLE IF NOT EXISTS pos_closings (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  close_date  DATE NOT NULL,
+  expected    JSONB NOT NULL DEFAULT '{}',
+  cash_start  NUMERIC NOT NULL DEFAULT 0,
+  cash_counted NUMERIC NOT NULL DEFAULT 0,
+  difference  NUMERIC NOT NULL DEFAULT 0,
+  notes       TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pos_closings_user ON pos_closings(user_id, close_date);

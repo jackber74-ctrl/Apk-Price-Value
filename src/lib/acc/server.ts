@@ -159,7 +159,9 @@ export function cleanEntryInput(b: Record<string, unknown>, allowAuto = false): 
 }
 
 export async function insertEntry(client: PoolClient, uid: number, e: EntryInput) {
-  await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [uid]); // un consecutivo a la vez
+  const { rows: [lock] } = await client.query('SELECT acc_locked_until::text AS d FROM users WHERE id = $1 FOR UPDATE', [uid]); // un consecutivo a la vez
+  if (lock?.d && e.source !== 'cierre' && String(e.entry_date).slice(0, 10) <= lock.d)
+    throw new AccError(`El período hasta el ${lock.d} está cerrado. Reábrelo en «Revisión y cierre» para registrar con esa fecha.`);
   const { rows: [m] } = await client.query('SELECT COALESCE(MAX(seq), 0)::int AS max FROM acc_entries WHERE user_id = $1 AND type = $2', [uid, e.type]);
   const total = sumLines(e.lines).debit;
   const { rows: [row] } = await client.query(
@@ -181,6 +183,12 @@ async function insertLines(client: PoolClient, entryId: number, lines: LineInput
     return `($1, $${b}, $${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5})`;
   });
   await client.query(`INSERT INTO acc_lines (entry_id, account_code, third_id, cost_center_id, description, debit, credit) VALUES ${values.join(', ')}`, params);
+}
+
+/** Período cerrado en «Revisión y cierre»: nada con esa fecha o anterior se crea, edita ni anula. */
+export async function assertPeriodOpen(uid: number, date: string) {
+  const [r] = await query<{ d: string | null }>('SELECT acc_locked_until::text AS d FROM users WHERE id = $1', [uid]);
+  if (r?.d && String(date).slice(0, 10) <= r.d) throw new AccError(`El período hasta el ${r.d} está cerrado. Reábrelo en «Revisión y cierre» para registrar con esa fecha.`);
 }
 
 export async function tx<T>(fn: (c: PoolClient) => Promise<T>) {
@@ -210,8 +218,10 @@ export async function createEntry(uid: number, e: EntryInput, accounts?: Map<str
 
 /** Edita un comprobante manual (los automáticos se corrigen en su origen). */
 export async function updateEntry(uid: number, id: number, e: EntryInput) {
-  const [cur] = await query<{ source: string; status: string; type: string }>('SELECT source, status, type FROM acc_entries WHERE id = $1 AND user_id = $2', [id, uid]);
+  const [cur] = await query<{ source: string; status: string; type: string; entry_date: string }>('SELECT source, status, type, entry_date::text AS entry_date FROM acc_entries WHERE id = $1 AND user_id = $2', [id, uid]);
   if (!cur) throw new AccError('El comprobante no existe.');
+  await assertPeriodOpen(uid, cur.entry_date);
+  await assertPeriodOpen(uid, e.entry_date);
   if (cur.status === 'Anulado') throw new AccError('Un comprobante anulado no se puede editar.');
   if (AUTO_SOURCES.includes(cur.source)) throw new AccError('Este comprobante lo creó la app automáticamente; corrígelo desde su origen (factura, compra, banco…).');
   const problem = entryProblem(e.lines, await accountMap(uid));
@@ -228,6 +238,8 @@ export async function updateEntry(uid: number, id: number, e: EntryInput) {
 
 /** Anular deja el comprobante y su número, pero sin efecto en los informes. */
 export async function voidEntry(uid: number, id: number) {
+  const [cur] = await query<{ d: string }>('SELECT entry_date::text AS d FROM acc_entries WHERE id = $1 AND user_id = $2', [id, uid]);
+  if (cur) await assertPeriodOpen(uid, cur.d);
   const [row] = await query(`UPDATE acc_entries SET status = 'Anulado' WHERE id = $1 AND user_id = $2 AND NOT (source = ANY($3::text[])) RETURNING id`, [id, uid, AUTO_SOURCES]);
   if (!row) throw new AccError('No se puede anular: no existe o es automático (anula la factura).');
 }

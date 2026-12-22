@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser, jsonError } from '@/lib/auth';
 import { requireFeature } from '@/lib/plan-server';
-import { syncInvoices } from '@/lib/acc/server';
+import { AccError, assertPeriodOpen, syncInvoices } from '@/lib/acc/server';
 import { query } from '@/lib/db';
 import { saveCustomerFromParty } from '@/lib/customers-server';
 import { InvoiceError, issueInvoice, listInvoices, loadConfig, setInvoiceStatus } from '@/lib/sales-invoice-server';
@@ -28,6 +28,12 @@ export async function POST(req: Request) {
     if (replaces) {
       const [old] = await query<{ status: string }>('SELECT status FROM sales_invoices WHERE id = $1 AND user_id = $2', [replaces, uid]);
       if (!old || old.status === 'Anulada') return jsonError('La factura que quieres corregir no existe o ya está anulada.');
+    }
+    try {
+      await assertPeriodOpen(uid, /^\d{4}-\d{2}-\d{2}/.test(String(body.issue_date)) ? String(body.issue_date) : new Date().toISOString().slice(0, 10));
+    } catch (e) {
+      if (e instanceof AccError) return jsonError(e.message);
+      throw e;
     }
     let row = await issueInvoice(uid, body);
     // El cliente escrito en la factura queda guardado (o actualizado) en «Mis clientes».

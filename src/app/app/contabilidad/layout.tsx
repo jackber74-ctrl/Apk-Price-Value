@@ -11,6 +11,7 @@ const TABS = [
   { href: '/app/contabilidad/bancos', label: 'Bancos' },
   { href: '/app/contabilidad/inventario', label: 'Inventario' },
   { href: '/app/contabilidad/informes', label: 'Informes' },
+  { href: '/app/contabilidad/revision', label: 'Revisión y cierre' },
   { href: '/app/contabilidad/cuentas', label: 'Plan de cuentas' },
   { href: '/app/contabilidad/terceros', label: 'Terceros y centros de costo' },
   { href: '/app/contabilidad/importar', label: 'Importar' },

@@ -33,6 +33,16 @@ export default function Compras() {
   const [items, setItems] = useState<InvItem[]>([]);
   const [trailId, setTrailId] = useState<number | null>(null);
   const [replaces, setReplaces] = useState<Purchase | null>(null);
+  const [why, setWhy] = useState<Record<string, string>>({});
+
+  /** Al escribir el detalle de un gasto sin cuenta, la app propone la cuenta (lo que ya usaste o las palabras conocidas). */
+  async function suggest(l: Line) {
+    if (l.account || l.item_id || l.description.trim().length < 3) return;
+    const r = await api<{ code: string | null; name?: string; why?: string }>(`/api/contabilidad/sugerir-cuenta?texto=${encodeURIComponent(l.description)}&tercero=${form.third_id}`).catch(() => null);
+    if (!r?.code) return;
+    setLines((ls) => ls.map((x) => (x.key === l.key && !x.account ? { ...x, account: r.code!, concept: '' } : x)));
+    setWhy((w) => ({ ...w, [l.key]: `Sugerida: ${r.why}` }));
+  }
 
   const load = () => api<{ rows: Purchase[] }>('/api/contabilidad/compras').then((d) => setRows(d.rows)).catch((e) => setError(e.message));
   useEffect(() => {
@@ -165,9 +175,9 @@ export default function Compras() {
               <tbody>
                 {lines.map((l) => (
                   <tr key={l.key}>
-                    <td><input aria-label="Cuenta" list="acc-list" value={l.account} style={{ width: 100 }} onChange={(e) => setLine(l.key, { account: e.target.value.replace(/\D/g, ''), concept: '' })} /></td>
-                    <td className="small" style={{ whiteSpace: 'normal', minWidth: 150 }}>{names.get(l.account) ?? <span className="muted">Ej.: 519595 gasto, 143505 mercancía</span>}</td>
-                    <td><input aria-label="Detalle" value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} /></td>
+                    <td><input aria-label="Cuenta" list="acc-list" value={l.account} style={{ width: 100 }} onChange={(e) => { setLine(l.key, { account: e.target.value.replace(/\D/g, ''), concept: '' }); setWhy((w) => ({ ...w, [l.key]: '' })); }} /></td>
+                    <td className="small" style={{ whiteSpace: 'normal', minWidth: 150 }}>{names.get(l.account) ?? <span className="muted">Escribe el detalle y te la sugiero</span>}{why[l.key] && names.get(l.account) && <><br /><span className="muted">{why[l.key]}</span></>}</td>
+                    <td><input aria-label="Detalle" value={l.description} onChange={(e) => setLine(l.key, { description: e.target.value })} onBlur={() => suggest(l)} /></td>
                     <td className="num"><input aria-label="Valor" inputMode="decimal" style={{ width: 130, textAlign: 'right' }} value={l.base} onChange={(e) => setLine(l.key, { base: e.target.value })} /></td>
                     <td>
                       <select aria-label="IVA" value={l.iva_pct} onChange={(e) => setLine(l.key, { iva_pct: e.target.value })}>
