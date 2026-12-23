@@ -419,3 +419,32 @@ body.menu-open { overflow: hidden; }
 .trail li > a:hover { border-color: var(--accent); }
 .trail li.here > div { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .trail-label { font-size: 0.75rem; color: var(--muted); }
+
+/* Herramientas financieras */
+.fin-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.fin-hub a.card { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); transition: border-color .15s; }
+.fin-hub a.card:hover { border-color: var(--accent); }
+.fin-hub .fin-icon { font-size: 1.6rem; }
+.fin-meter { height: 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; margin: 8px 0; }
+.fin-meter span { display: block; height: 100%; background: var(--good); }
+.fin-meter span.warn { background: var(--warn); }
+.fin-meter span.bad { background: var(--bad); }
+.fin-q { border: 0; padding: 0; margin: 0 0 18px; }
+.fin-q legend { font-weight: 600; margin-bottom: 8px; }
+.fin-opts { display: grid; gap: 6px; }
+.fin-opt { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; color: var(--ink); font-size: 0.95rem; margin: 0; }
+.fin-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.fin-opt input { width: auto; accent-color: var(--accent); }
+.fin-mix { display: flex; height: 26px; border-radius: 8px; overflow: hidden; margin: 10px 0 6px; font-size: 0.75rem; font-weight: 700; }
+.fin-mix span { display: flex; align-items: center; justify-content: center; color: #fff; white-space: nowrap; overflow: hidden; }
+.fin-mix .liq { background: #64748b; }
+.fin-mix .fija { background: #0f766e; }
+.fin-mix .var { background: #b45309; }
+.fin-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
+.fin-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.fin-disclaimer { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fin-bars { display: flex; gap: 3px; height: 140px; margin: 10px 0; }
+.fin-bars div { flex: 1; height: 100%; display: flex; flex-direction: column-reverse; min-width: 4px; }
+.fin-bars span { display: block; }
+.fin-bars .c { background: var(--accent); }
+.fin-bars .i { background: var(--warn); }
