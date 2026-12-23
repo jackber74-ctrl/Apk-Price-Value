@@ -6,6 +6,7 @@ import { api } from '@/lib/client';
 import { usePlan } from '@/lib/use-plan';
 import { isNativeApp } from '@/lib/native';
 import type { Feature } from '@/lib/plans';
+import { FIN_TOOLS } from '@/lib/finanzas-tools';
 
 type Item = { href: string; label: string };
 export type Group = { id: string; icon: string; label: string; feature?: Feature; items: Item[] };
@@ -56,6 +57,10 @@ export const GROUPS: Group[] = [
     ],
   },
   {
+    id: 'finanzas', icon: '💰', label: 'Herramientas financieras',
+    items: [{ href: '/app/herramientas', label: 'Todas las herramientas' }, ...FIN_TOOLS.map(({ href, label }) => ({ href, label }))],
+  },
+  {
     id: 'cuenta', icon: '👤', label: 'Mi cuenta',
     items: [
       { href: '/app/cuenta', label: 'Datos y logo' },
@@ -74,8 +79,8 @@ const QUICK: (Item & { icon: string })[] = [
 ];
 
 function isActive(path: string, href: string) {
-  // «Resumen» y «Productos y precios» son la raíz de su sección: solo activos en su ruta exacta.
-  if (href === '/app/contabilidad' || href === '/app/avanzado') return path === href;
+  // «Resumen», «Productos y precios» y «Todas las herramientas» son la raíz de su sección: solo activos en su ruta exacta.
+  if (href === '/app/contabilidad' || href === '/app/avanzado' || href === '/app/herramientas') return path === href;
   return path === href || path.startsWith(href + '/');
 }
 
