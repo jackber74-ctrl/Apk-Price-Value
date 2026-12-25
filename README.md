@@ -22,6 +22,15 @@ contabilidad – Colombia 2026*.
   producto, reparto de gastos fijos (por unidad o por minuto), diagnóstico y comparación con la
   competencia. Todas las tablas se exportan a Excel (CSV).
 
+- **Precio por canal** (`/app/canales`, desde Pro): cada canal de venta (efectivo, datáfono, link de pago, Mercado Libre,
+  domicilios…) tiene su comisión, cobro fijo por venta, costo extra por unidad y si cobra IVA sobre la comisión (si no eres
+  responsable de IVA, ese IVA se suma como costo). La calculadora y el modo avanzado muestran el precio sugerido en cada canal y
+  cuánto ganas si cobras el mismo precio en todos. Free ve canales de ejemplo. Lógica en `src/lib/channels.ts`.
+- **Alertas de margen** (`/app/avanzado/alertas`, Pro+Plus): cada cambio de precio o presentación de un insumo queda en
+  `supply_price_history` (cambios seguidos en 10 minutos se juntan). La pantalla lista los productos con precio propio que
+  quedaron por debajo del margen deseado, con el precio sugerido y un botón para aplicarlo, y para cada insumo que subió en los
+  últimos 90 días compara costo, margen y precio sugerido antes y después. Lógica en `src/lib/margin-alerts.ts`.
+
 ## Factura electrónica (DIAN)
 
 Desde una cotización guardada, el botón **Facturar** convierte la cotización en factura electrónica de venta legal en Colombia
@@ -63,8 +72,10 @@ Las tablas se crean solas en cada `npm run build` (o con `npm run db:migrate`).
 
 ## Planes
 
-Free (calculadora básica, sin guardar), Pro (cotizador y guardar), Pro+ (buscador de proveedores) y Pro+Plus (todo, con modo
-avanzado). Cada plan incluye lo del anterior. Precios y ahorros en `src/lib/plans.ts`; el bloqueo se hace en el servidor
+Gratis (calculadora y precio por canal con canales de ejemplo, sin guardar), Emprendedor (`pro`: guardar, canales propios,
+cotizador y facturación simple, $14.900 al mes) y Negocio (`max`: modo avanzado, alertas de margen, buscador y contabilidad,
+$34.900 al mes). Cada plan incluye lo del anterior. El plan anterior Pro+ (`plus`) ya no se vende: quien lo tenga vigente recibe
+Negocio hasta su vencimiento. Las suscripciones automáticas ya creadas siguen cobrando el monto con que se crearon. Precios y ahorros en `src/lib/plans.ts`; el bloqueo se hace en el servidor
 (`requireFeature`, respuesta 402) y en las pantallas (`PlanGate`).
 
 - Los usuarios que existían cuando se creó la columna `users.plan` quedaron con el plan máximo de por vida.
@@ -83,7 +94,7 @@ avanzado). Cada plan incluye lo del anterior. Precios y ahorros en `src/lib/plan
 - Cobro con **Mercado Pago** (Checkout Pro). Sin `MP_ACCESS_TOKEN`, `/api/billing/checkout` responde 503.
   1. En mercadopago.com.co/developers crea una aplicación y copia el *Access Token* de producción a `MP_ACCESS_TOKEN`.
   2. En Webhooks de esa aplicación agrega `https://TU-DOMINIO/api/billing/webhook` con el evento **Pagos**, y copia su clave secreta a `MP_WEBHOOK_SECRET`.
-  3. Los precios se muestran y cobran en pesos colombianos: base en USD × 3.700 (`USD_COP` en `src/lib/plans.ts`). Para cambiar la tasa se edita ese número.
+  3. Los precios se muestran y cobran en pesos colombianos: `PRICES` en `src/lib/plans.ts`. Solo si la pasarela cobra en dólares se convierte con `USD_COP` (3.700).
   4. El webhook consulta el pago a Mercado Pago, comprueba plan, periodo y monto, y activa el plan sin duplicar (tabla `payments`). Renovar el mismo plan suma el tiempo al vencimiento actual.
 - Para dar un plan a mano (pruebas o cobro fuera de la app):
   `UPDATE users SET plan='pro', plan_period='annual', plan_expires_at = now() + interval '1 year' WHERE email='correo@ejemplo.com';`

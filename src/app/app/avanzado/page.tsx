@@ -1,16 +1,24 @@
 'use client';
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import CrudTable from '@/components/CrudTable';
 import { useAdvanced } from '@/components/useAdvanced';
 import { computeProducts, fixedTotals, type ProductRow, type RecipeRow, type StepRow } from '@/lib/advanced';
 import { downloadCsv } from '@/lib/client';
 import { money, pct } from '@/lib/format';
 import { supplyUnitCost, workerMonthlyCost, equipmentMonthly } from '@/lib/pricing';
+import { channelPrice, profitAt, type Channel } from '@/lib/channels';
+import { underMarginProducts } from '@/lib/margin-alerts';
 
 export default function Productos() {
   const { data, setData, setList, loading, error } = useAdvanced();
   const [selected, setSelected] = useState<number | null>(null);
   const results = useMemo(() => computeProducts(data), [data]);
+  const under = useMemo(() => underMarginProducts(results), [results]);
+  const channels = useMemo<Channel[]>(
+    () => data.channels.filter((c) => c.active).map((c) => ({ ...c, commission: Number(c.commission), fixed_fee: Number(c.fixed_fee), extra_cost: Number(c.extra_cost) })),
+    [data.channels],
+  );
   if (loading) return <p className="muted">Cargando…</p>;
 
   const fx = fixedTotals(data);
@@ -46,6 +54,12 @@ export default function Productos() {
         </p>
       </div>
       {error && <div className="alert bad">{error}</div>}
+      {under.length > 0 && (
+        <div className="alert bad">
+          {under.length === 1 ? '1 producto quedó' : `${under.length} productos quedaron`} por debajo del margen que quieres con el precio que cobras.{' '}
+          <Link href="/app/avanzado/alertas">Ver alertas de margen y precios nuevos →</Link>
+        </div>
+      )}
 
       <div className="features" style={{ marginTop: 0, marginBottom: 16 }}>
         <div className="card tight"><p className="muted small" style={{ margin: 0 }}>Gastos fijos al mes</p><strong>{money(fx.total)}</strong></div>
@@ -92,6 +106,50 @@ export default function Productos() {
         </div>
         <button type="button" className="ghost" style={{ marginTop: 10 }} onClick={exportResults}>Exportar a Excel (CSV)</button>
       </section>
+
+      {results.length > 0 && (
+        <section className="card">
+          <h2>Precio por canal</h2>
+          {channels.length === 0 ? (
+            <p className="muted small">Configura tus <Link href="/app/canales">canales de venta</Link> (datáfono, Mercado Libre, domicilios…) para ver aquí el precio de cada producto en cada canal.</p>
+          ) : (
+            <>
+              <p className="muted small">
+                Precio sugerido en cada canal con su comisión y cobros. En rojo, los canales donde pierdes dinero con el precio que cobras hoy.{' '}
+                <Link href="/app/canales">Editar canales</Link>
+              </p>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Producto</th><th className="num">Precio en uso</th>{channels.map((c) => <th key={c.id} className="num">{c.name}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {results.map((r) => {
+                      const base = { unitCost: r.total, margin: r.margin, ivaRate: r.iva, roundTo: data.settings.round_to, ivaResponsable: data.settings.iva_responsable };
+                      return (
+                        <tr key={r.p.id}>
+                          <td><strong>{r.p.name}</strong></td>
+                          <td className="num">{money(r.inUse)}</td>
+                          {channels.map((c) => {
+                            const cp = channelPrice(base, c);
+                            const at = profitAt(r.inUse, base, c);
+                            return (
+                              <td key={c.id} className="num" title={`Con ${money(r.inUse)} ganas ${money(at.profit)} (${pct(at.realMargin)})`}>
+                                <strong>{cp.ok ? money(cp.finalPrice) : '—'}</strong>
+                                <div className="small" style={{ color: at.profit < 0 ? 'var(--bad)' : 'var(--muted)' }}>ganas {money(at.profit)}</div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <section className="card">
         <h2>Tus productos y servicios</h2>

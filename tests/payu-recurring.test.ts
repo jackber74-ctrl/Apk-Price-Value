@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cardType, luhn, planCode } from '../src/lib/payu-recurring';
+import { PRICES } from '../src/lib/plans';
 
 describe('tarjetas', () => {
   it('reconoce el tipo y valida con Luhn', () => {
@@ -40,7 +41,7 @@ describe.skipIf(!DB)('suscripción automática', () => {
         return json(201, { token: 'tok-1' });
       }
       if (path === '/subscriptions') {
-        bills = [{ id: 'b1', state: 'PAID', amount: 25900, currency: 'COP' }];
+        bills = [{ id: 'b1', state: 'PAID', amount: PRICES.pro.annual, currency: 'COP' }];
         return json(201, { id: 'sub-1' });
       }
       if (path.startsWith('/recurringBill')) return json(200, { recurringBillList: bills });
@@ -62,7 +63,7 @@ describe.skipIf(!DB)('suscripción automática', () => {
     const first = new Date(u.plan_expires_at).getTime();
 
     expect(await syncBills('sub-1')).toBe(0); // mismo cobro, no suma dos veces
-    bills.push({ id: 'b2', state: 'PAID', amount: 25900, currency: 'COP' }); // renovación del año siguiente
+    bills.push({ id: 'b2', state: 'PAID', amount: PRICES.pro.annual, currency: 'COP' }); // renovación del año siguiente
     expect(await syncBills('sub-1')).toBe(1);
     [u] = await query('SELECT plan_expires_at FROM users WHERE id=$1', [uid]);
     expect(new Date(u.plan_expires_at).getTime()).toBeGreaterThan(first + 300 * 86400000);

@@ -6,6 +6,7 @@ import PlanGate from '@/components/PlanGate';
 
 const TABS = [
   { href: '/app/avanzado', label: 'Productos y precios' },
+  { href: '/app/avanzado/alertas', label: 'Alertas de margen' },
   { href: '/app/avanzado/insumos', label: 'Insumos y comparador' },
   { href: '/app/avanzado/proveedores', label: 'Proveedores' },
   { href: '/app/avanzado/gastos', label: 'Gastos fijos' },

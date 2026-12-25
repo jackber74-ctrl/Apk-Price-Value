@@ -18,6 +18,7 @@ export const GROUPS: Group[] = [
     items: [
       { href: '/app/calculadora', label: 'Calculadora' },
       { href: '/app/buscador', label: 'Buscar proveedores' },
+      { href: '/app/canales', label: 'Canales de venta' },
     ],
   },
   {
@@ -31,6 +32,7 @@ export const GROUPS: Group[] = [
     id: 'avanzado', icon: '⚙️', label: 'Modo avanzado', feature: 'advanced',
     items: [
       { href: '/app/avanzado', label: 'Productos y precios' },
+      { href: '/app/avanzado/alertas', label: 'Alertas de margen' },
       { href: '/app/avanzado/insumos', label: 'Insumos y comparador' },
       { href: '/app/avanzado/proveedores', label: 'Proveedores' },
       { href: '/app/avanzado/gastos', label: 'Gastos fijos' },

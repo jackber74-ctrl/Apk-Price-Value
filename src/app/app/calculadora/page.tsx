@@ -7,6 +7,7 @@ import { Upsell } from '@/components/PlanGate';
 import { usePlan } from '@/lib/use-plan';
 import { api, create, list, remove, update } from '@/lib/client';
 import { money, pct } from '@/lib/format';
+import { presetChannels, priceByChannel, profitAt, type Channel } from '@/lib/channels';
 import { DEFAULT_SETTINGS, breakEvenUnits, diagnose, monthlyAmount, suggestedPrice, supplyUnitCost, type Settings } from '@/lib/pricing';
 
 type FixedCost = { id: number; name: string; amount: number; frequency: string; mandatory: boolean };
@@ -72,6 +73,8 @@ function Calculadora() {
   const [fixed, setFixed] = useState<FixedCost[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [supplies, setSupplies] = useState<Supply[]>([]);
+  const [channels, setChannels] = useState<Channel[]>(presetChannels);
+  const [ownChannels, setOwnChannels] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [st, setSt] = useState<CalcState>(() => initialState(DEFAULT_SETTINGS));
   const [loaded, setLoaded] = useState(false);
@@ -85,9 +88,14 @@ function Calculadora() {
       canSave ? list<FixedCost>('fixed_costs') : Promise.resolve([] as FixedCost[]),
       canSave ? list<Quote>('quotes') : Promise.resolve([] as Quote[]),
       canSave ? list<Supply>('supplies') : Promise.resolve([] as Supply[]),
+      canSave ? list<Channel>('sales_channels') : Promise.resolve([] as Channel[]),
     ])
-      .then(([s, f, q, sup]) => {
+      .then(([s, f, q, sup, ch]) => {
         setSupplies(sup);
+        if (ch.length) {
+          setChannels(ch.map((c) => ({ ...c, commission: Number(c.commission), fixed_fee: Number(c.fixed_fee), extra_cost: Number(c.extra_cost) })));
+          setOwnChannels(true);
+        }
         setSettings(s.settings);
         setFixed(f);
         setQuotes(q);
@@ -133,8 +141,14 @@ function Calculadora() {
     const comp = num(st.competitor);
     const compRatio = comp > 0 ? r.finalPrice / comp - 1 : null;
     const target = st.marginMode === 'precio' ? st.margin / 100 : st.margin / 100 / (1 + st.margin / 100);
-    return { materials, labor, variable, fixedMonthly, fixedPerUnit, unitCost, r, be, compRatio, diag: diagnose(r.profit, r.realMargin, target, compRatio), monthlyProfit: r.profit * units };
-  }, [st, fixed]);
+    // Precio por canal: cada canal usa su propia comisión en vez de la del paso 4.
+    const chBase = {
+      unitCost, margin: st.margin / 100, marginMode: st.marginMode, ivaRate, roundTo: num(st.roundTo),
+      ivaResponsable: st.withIva || settings.iva_responsable,
+    };
+    const byChannel = priceByChannel(chBase, channels).map((c) => ({ ...c, atMain: profitAt(r.finalPrice, chBase, c.channel) }));
+    return { materials, labor, variable, fixedMonthly, fixedPerUnit, unitCost, r, be, compRatio, diag: diagnose(r.profit, r.realMargin, target, compRatio), monthlyProfit: r.profit * units, byChannel };
+  }, [st, fixed, channels, settings.iva_responsable]);
 
   function toggleFixed(id: number) {
     setSt((p) => ({
@@ -413,6 +427,41 @@ function Calculadora() {
               </div>
             )}
           </section>
+
+          {calc.r.ok && calc.byChannel.length > 0 && (
+            <section className="card">
+              <h3 style={{ marginTop: 0 }}>Precio por canal</h3>
+              <p className="muted small" style={{ marginTop: 0 }}>
+                Mismo costo y margen, con la comisión y los cobros de cada canal. Debajo de cada canal, lo que ganas si cobras {money(calc.r.finalPrice)} en todos.
+              </p>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Canal</th><th className="num">Precio</th></tr></thead>
+                  <tbody>
+                    {calc.byChannel.map((c) => (
+                      <tr key={c.channel.id}>
+                        <td className="small">
+                          {c.channel.name}
+                          <div style={{ color: c.atMain.profit < 0 ? 'var(--bad)' : 'var(--muted)' }}>
+                            a {money(calc.r.finalPrice)} ganas {money(c.atMain.profit)}{c.atMain.profit < 0 ? ' ⚠' : ''}
+                          </div>
+                        </td>
+                        <td className="num"><strong>{c.ok ? money(c.finalPrice) : '—'}</strong></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted small" style={{ margin: '8px 0 0' }}>
+                {ownChannels
+                  ? <>Cambia comisiones y cobros en <Link href="/app/canales">Canales de venta</Link>.</>
+                  : canSave
+                    ? <>Son canales de ejemplo con valores aproximados. <Link href="/app/canales">Pon los tuyos</Link>.</>
+                    : 'Son canales de ejemplo con valores aproximados.'}
+              </p>
+              {!canSave && <Upsell feature="save">Configura tus propios canales y comisiones.</Upsell>}
+            </section>
+          )}
 
           {canSave && <section className="card">
             <h3>Cálculos guardados</h3>

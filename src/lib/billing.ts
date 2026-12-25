@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { query } from './db';
-import { PERIOD_MONTHS, PRICES, USD_COP, isPeriod, isPlanId, priceCop, type Period, type PlanId } from './plans';
+import { PERIOD_MONTHS, USD_COP, isPeriod, isPlanId, priceCop, type Period, type PlanId } from './plans';
 
 export type PaidPlan = Exclude<PlanId, 'free'>;
 
@@ -18,11 +18,11 @@ export const currency = () => (process.env.PAY_CURRENCY?.trim() || process.env.M
 /** Tasa fija definida en plans.ts (USD_COP), la misma que se muestra en la página de planes. */
 export const usdRate = () => USD_COP;
 
-/** Monto a cobrar: en COP es el precio que se muestra (USD × USD_COP, redondeado al peso). */
+/** Monto a cobrar: el precio en pesos que se muestra; en dólares, convertido con USD_COP (dos decimales). */
 export function chargeAmount(plan: PaidPlan, period: Period) {
-  const usd = PRICES[plan][period];
-  if (currency() === 'USD') return usd;
-  return currency() === 'COP' ? priceCop(plan, period) : Math.round(usd * usdRate());
+  const cop = priceCop(plan, period);
+  if (currency() === 'USD') return Math.round((cop / usdRate()) * 100) / 100;
+  return cop;
 }
 
 export const makeReference = (uid: number, plan: PaidPlan, period: Period) => `${uid}:${plan}:${period}`;

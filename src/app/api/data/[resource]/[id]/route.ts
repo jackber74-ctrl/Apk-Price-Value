@@ -5,6 +5,7 @@ import { RESOURCES, cleanRow } from '@/lib/resources';
 import { checkRefs } from '@/lib/refs';
 import { requireFeature } from '@/lib/plan-server';
 import { PERSON_TABLES, beforeDeletePerson, propagatePerson } from '@/lib/links';
+import { recordPriceChange } from '@/lib/price-history';
 
 type Ctx = { params: Promise<{ resource: string; id: string }> };
 
@@ -28,6 +29,9 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
   const cols = Object.keys(row);
   if (!cols.length) return jsonError('No hay cambios.');
+  // Antes de cambiar el precio de un insumo se guarda el anterior, para las alertas de margen.
+  const priceEdit = res.table === 'supplies' && ('price' in row || 'qty' in row);
+  const [before] = priceEdit ? await query('SELECT price, qty FROM supplies WHERE id = $1 AND user_id = $2', [id, uid]) : [];
   const sets = cols.map((c, i) => `${c} = $${i + 3}`).join(', ');
   const [updated] = await query(`UPDATE ${res.table} SET ${sets} WHERE id = $1 AND user_id = $2 RETURNING *`, [
     id,
@@ -35,6 +39,7 @@ export async function PUT(req: Request, ctx: Ctx) {
     ...cols.map((c) => row[c]),
   ]);
   if (!updated) return jsonError('No encontrado.', 404);
+  if (before) await recordPriceChange(uid, id, before, updated);
   if (PERSON_TABLES.includes(res.table)) await propagatePerson(uid, res.table, id);
   return NextResponse.json({ row: updated });
 }
