@@ -157,34 +157,33 @@ describe('marca', () => {
   });
 });
 
-import { PRICES, bestSaving, cop, effectivePlan, planHas, priceCop, pricing, pricingCop } from '../src/lib/plans';
+import { OFFERED_PLANS, PLANS, PRICES, bestSaving, cop, effectivePlan, planHas, priceCop, pricing, pricingCop } from '../src/lib/plans';
+import { chargeAmount } from '../src/lib/billing';
 
 describe('planes', () => {
-  it('tiene los precios pedidos', () => {
-    expect(PRICES.pro).toEqual({ monthly: 1, semester: 4, annual: 7 });
-    expect(PRICES.plus).toEqual({ monthly: 2, semester: 7, annual: 10 });
-    expect(PRICES.max).toEqual({ monthly: 3, semester: 10, annual: 14 });
+  it('ofrece Gratis, Emprendedor y Negocio con precios en pesos', () => {
+    expect(OFFERED_PLANS.map((p) => PLANS[p].name)).toEqual(['Gratis', 'Emprendedor', 'Negocio']);
+    expect(PRICES.pro).toEqual({ monthly: 14900, semester: 74900, annual: 129900 });
+    expect(PRICES.max).toEqual({ monthly: 34900, semester: 174900, annual: 299900 });
   });
   it('calcula el ahorro frente a pagar mes a mes', () => {
-    expect(pricing('pro', 'semester')).toMatchObject({ full: 6, saved: 2, pct: 33 });
-    expect(pricing('pro', 'annual')).toMatchObject({ full: 12, saved: 5, pct: 42 });
-    expect(pricing('plus', 'semester')).toMatchObject({ saved: 5, pct: 42 });
-    expect(pricing('plus', 'annual')).toMatchObject({ saved: 14, pct: 58 });
-    expect(pricing('max', 'semester')).toMatchObject({ saved: 8, pct: 44 });
-    expect(pricing('max', 'annual')).toMatchObject({ saved: 22, pct: 61 });
+    expect(pricing('pro', 'semester')).toMatchObject({ full: 89400, saved: 14500, pct: 16 });
+    expect(pricing('pro', 'annual')).toMatchObject({ full: 178800, saved: 48900, pct: 27 });
+    expect(pricing('max', 'semester')).toMatchObject({ full: 209400, saved: 34500, pct: 16 });
+    expect(pricing('max', 'annual')).toMatchObject({ full: 418800, saved: 118900, pct: 28 });
     expect(pricing('max', 'monthly')).toMatchObject({ saved: 0, pct: 0 });
-    expect(bestSaving('semester')).toBe(44);
-    expect(bestSaving('annual')).toBe(61);
+    expect(bestSaving('semester')).toBe(16);
+    expect(bestSaving('annual')).toBe(28);
   });
   it('cada plan incluye lo del anterior', () => {
     expect(planHas('free', 'save')).toBe(false);
     expect(planHas('pro', 'save')).toBe(true);
     expect(planHas('pro', 'search')).toBe(false);
-    expect(planHas('plus', 'search')).toBe(true);
-    expect(planHas('plus', 'advanced')).toBe(false);
+    expect(planHas('pro', 'advanced')).toBe(false);
+    expect(planHas('max', 'search')).toBe(true);
     expect(planHas('max', 'advanced')).toBe(true);
   });
-  it('de por vida es máximo y un plan vencido vuelve a Free', () => {
+  it('de por vida es máximo y un plan vencido vuelve a Gratis', () => {
     const now = new Date('2026-11-05T00:00:00Z');
     expect(effectivePlan({ plan: 'max', plan_lifetime: true, plan_expires_at: null }, now)).toBe('max');
     expect(effectivePlan({ plan: 'pro', plan_lifetime: false, plan_expires_at: '2026-12-01T00:00:00Z' }, now)).toBe('pro');
@@ -192,15 +191,29 @@ describe('planes', () => {
     expect(effectivePlan({ plan: 'pro', plan_lifetime: false, plan_expires_at: null }, now)).toBe('free');
     expect(effectivePlan(undefined, now)).toBe('free');
   });
+  it('quien tenía el plan anterior Pro+ vigente recibe Negocio', () => {
+    const now = new Date('2026-11-05T00:00:00Z');
+    expect(effectivePlan({ plan: 'plus', plan_lifetime: false, plan_expires_at: '2026-12-01T00:00:00Z' }, now)).toBe('max');
+    expect(effectivePlan({ plan: 'plus', plan_lifetime: false, plan_expires_at: '2026-10-01T00:00:00Z' }, now)).toBe('free');
+  });
 });
 
-describe('precios en pesos colombianos (3.700 por dólar)', () => {
-  it('convierte cada plan y formatea con punto de miles', () => {
-    expect(priceCop('pro', 'monthly')).toBe(3700);
-    expect(priceCop('pro', 'annual')).toBe(25900);
-    expect(priceCop('max', 'annual')).toBe(51800);
+describe('precios en pesos colombianos', () => {
+  it('cobra el precio que se muestra y formatea con punto de miles', () => {
+    expect(priceCop('pro', 'monthly')).toBe(14900);
+    expect(pricingCop('max', 'annual')).toMatchObject({ price: 299900, full: 418800, saved: 118900, pct: 28 });
+    expect(chargeAmount('pro', 'monthly')).toBe(14900);
     expect(cop(25900)).toBe('$25.900');
     expect(cop(2158.33)).toBe('$2.158');
-    expect(pricingCop('max', 'annual')).toMatchObject({ price: 51800, full: 133200, saved: 81400, pct: 61 });
+  });
+  it('en dólares convierte con la tasa fija', () => {
+    const prev = process.env.PAY_CURRENCY;
+    process.env.PAY_CURRENCY = 'USD';
+    try {
+      expect(chargeAmount('pro', 'monthly')).toBe(4.03);
+    } finally {
+      if (prev === undefined) delete process.env.PAY_CURRENCY;
+      else process.env.PAY_CURRENCY = prev;
+    }
   });
 });

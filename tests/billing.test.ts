@@ -3,13 +3,13 @@ import { chargeAmount, makeReference, nextExpiry, parseReference } from '../src/
 
 describe('cobros', () => {
   beforeEach(() => { process.env.MP_CURRENCY = 'COP'; });
-  it('convierte USD a pesos a 3.700', () => {
-    expect(chargeAmount('pro', 'monthly')).toBe(3700);
-    expect(chargeAmount('max', 'annual')).toBe(51800);
+  it('en pesos cobra el precio que se muestra', () => {
+    expect(chargeAmount('pro', 'monthly')).toBe(14900);
+    expect(chargeAmount('max', 'annual')).toBe(299900);
   });
-  it('en USD cobra el precio tal cual', () => {
+  it('en USD convierte los pesos a 3.700 por dólar', () => {
     process.env.MP_CURRENCY = 'USD';
-    expect(chargeAmount('plus', 'semester')).toBe(7);
+    expect(chargeAmount('max', 'semester')).toBe(47.27);
   });
   it('referencia ida y vuelta y rechaza basura', () => {
     expect(parseReference(makeReference(5, 'plus', 'annual'))).toEqual({ uid: 5, plan: 'plus', period: 'annual' });

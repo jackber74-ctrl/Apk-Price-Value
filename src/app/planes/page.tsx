@@ -4,7 +4,7 @@ import CardForm from '@/components/CardForm';
 import HostedChoice from '@/components/HostedChoice';
 import { useEffect, useState } from 'react';
 import {
-  PERIODS, PERIOD_LABEL, PERIOD_UNIT, PLANS, PLAN_ORDER, bestSaving, cop, planLevel, priceCop, pricingCop,
+  OFFERED_PLANS, PERIODS, PERIOD_LABEL, PERIOD_UNIT, PLANS, bestSaving, cop, planLevel, priceCop, pricingCop,
   type Period, type PlanId,
 } from '@/lib/plans';
 
@@ -125,12 +125,12 @@ export default function Planes() {
       </div>
 
       <div className="plans">
-        {PLAN_ORDER.map((id) => {
+        {OFFERED_PLANS.map((id) => {
           const plan = PLANS[id];
           const paid = id !== 'free';
           const p = paid ? pricingCop(id, period) : null;
           const current = !!me && (me.lifetime ? id === 'max' : me.plan === id);
-          const popular = id === 'plus';
+          const popular = id === 'pro';
           return (
             <section key={id} className={`card plan ${popular ? 'popular' : ''}`}>
               {popular && <span className="badge plan-flag">Más elegido</span>}
@@ -165,7 +165,7 @@ export default function Planes() {
               ) : current ? (
                 <button type="button" className="ghost" disabled>{me?.lifetime ? 'Tu plan de por vida' : 'Tu plan actual'}</button>
               ) : !paid ? (
-                <Link className="btn ghost" href={me ? '/app/calculadora' : '/registro'}>{me ? 'Usar Free' : 'Empezar gratis'}</Link>
+                <Link className="btn ghost" href={me ? '/app/calculadora' : '/registro'}>{me ? 'Seguir gratis' : 'Empezar gratis'}</Link>
               ) : me && !me.lifetime && planLevel(me.plan) > planLevel(id) ? (
                 <button type="button" className="ghost" disabled>Incluido en tu plan</button>
               ) : me?.lifetime ? (
