@@ -619,3 +619,30 @@ ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS skip_third BOOLEAN NOT NULL DEFAU
 -- Productos e insumos de la calculadora conectados al inventario.
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;
 ALTER TABLE acc_items ADD COLUMN IF NOT EXISTS supply_id INTEGER REFERENCES supplies(id) ON DELETE SET NULL;
+
+-- ---------- Precio por canal y alertas de margen ----------
+-- Canales de venta con su comisión, cobro fijo por venta y costo extra (envío, empaque).
+CREATE TABLE IF NOT EXISTS sales_channels (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  commission  NUMERIC NOT NULL DEFAULT 0,
+  fixed_fee   NUMERIC NOT NULL DEFAULT 0,
+  extra_cost  NUMERIC NOT NULL DEFAULT 0,
+  fee_iva     BOOLEAN NOT NULL DEFAULT true,
+  active      BOOLEAN NOT NULL DEFAULT true,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sales_channels_user ON sales_channels(user_id);
+-- Cada cambio de precio o presentación de un insumo, para avisar qué productos perdieron margen.
+CREATE TABLE IF NOT EXISTS supply_price_history (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  supply_id   INTEGER NOT NULL REFERENCES supplies(id) ON DELETE CASCADE,
+  old_price   NUMERIC NOT NULL,
+  new_price   NUMERIC NOT NULL,
+  old_qty     NUMERIC NOT NULL DEFAULT 1,
+  new_qty     NUMERIC NOT NULL DEFAULT 1,
+  changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_supply_price_history ON supply_price_history(user_id, supply_id, changed_at);

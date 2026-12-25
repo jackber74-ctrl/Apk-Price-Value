@@ -22,6 +22,15 @@ contabilidad – Colombia 2026*.
   producto, reparto de gastos fijos (por unidad o por minuto), diagnóstico y comparación con la
   competencia. Todas las tablas se exportan a Excel (CSV).
 
+- **Precio por canal** (`/app/canales`, desde Pro): cada canal de venta (efectivo, datáfono, link de pago, Mercado Libre,
+  domicilios…) tiene su comisión, cobro fijo por venta, costo extra por unidad y si cobra IVA sobre la comisión (si no eres
+  responsable de IVA, ese IVA se suma como costo). La calculadora y el modo avanzado muestran el precio sugerido en cada canal y
+  cuánto ganas si cobras el mismo precio en todos. Free ve canales de ejemplo. Lógica en `src/lib/channels.ts`.
+- **Alertas de margen** (`/app/avanzado/alertas`, Pro+Plus): cada cambio de precio o presentación de un insumo queda en
+  `supply_price_history` (cambios seguidos en 10 minutos se juntan). La pantalla lista los productos con precio propio que
+  quedaron por debajo del margen deseado, con el precio sugerido y un botón para aplicarlo, y para cada insumo que subió en los
+  últimos 90 días compara costo, margen y precio sugerido antes y después. Lógica en `src/lib/margin-alerts.ts`.
+
 ## Factura electrónica (DIAN)
 
 Desde una cotización guardada, el botón **Facturar** convierte la cotización en factura electrónica de venta legal en Colombia

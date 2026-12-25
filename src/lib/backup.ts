@@ -12,6 +12,7 @@ export const BACKUP_VERSION = 1;
 /** Tablas en orden de dependencias (para insertar); se borran al revés. acc_lines va por su comprobante. */
 export const BACKUP_TABLES = [
   'suppliers', 'supplies', 'supply_quotes', 'fixed_costs', 'workers', 'equipment', 'products', 'recipe_items', 'process_steps', 'quotes',
+  'sales_channels', 'supply_price_history',
   'customers', 'estimates', 'sales_invoices', 'invoices',
   'acc_accounts', 'acc_cost_centers', 'acc_thirds', 'acc_entries', 'acc_lines', 'acc_purchases', 'acc_rules', 'acc_bank_lines',
   'acc_recurring', 'acc_obligations', 'acc_schedules', 'acc_items', 'acc_stock_moves',

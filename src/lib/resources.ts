@@ -34,6 +34,13 @@ export const RESOURCES: Record<string, Resource> = {
     refs: { supplier_id: 'suppliers' },
     order: 'name',
   },
+  sales_channels: {
+    table: 'sales_channels',
+    feature: 'save',
+    cols: { name: 'text', commission: 'num', fixed_fee: 'num', extra_cost: 'num', fee_iva: 'bool', active: 'bool' },
+    required: ['name'],
+    order: 'id',
+  },
   supply_quotes: {
     table: 'supply_quotes',
     feature: 'search',
