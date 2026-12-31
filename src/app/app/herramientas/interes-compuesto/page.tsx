@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { MoneyField, NumField, parseNum, parsePesos } from '@/components/fin/Fields';
 import { compoundGrowth } from '@/lib/finanzas';
+import { useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 
 export default function InteresCompuestoPage() {
@@ -15,6 +16,8 @@ export default function InteresCompuestoPage() {
   const g = compoundGrowth(parsePesos(initial), parsePesos(monthly), parseNum(ea) / 100, y);
   const real = g.final / Math.pow(1 + parseNum(inflation) / 100, y);
   const max = g.rows.at(-1)?.balance || 1;
+
+  useHerramienta('interes-compuesto', [initial, monthly, ea, years].join() !== '$ 1.000.000,$ 200.000,10,10');
 
   return (
     <>

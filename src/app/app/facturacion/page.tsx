@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { formatRangeNumber, parseRangeNumber } from '@/lib/numbering';
 import { api, downloadCsv, list } from '@/lib/client';
+import { medir, useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 import type { EstimateItem } from '@/lib/estimate';
 import type { DocProfile } from '@/components/EstimateDoc';
@@ -61,6 +62,7 @@ function printAs(name: string) {
 function Facturacion() {
   const router = useRouter();
   const params = useSearchParams();
+  useHerramienta('facturacion');
   const [invoices, setInvoices] = useState<SalesInvoice[]>([]);
   const [config, setConfig] = useState<InvoiceConfig | null>(null);
   // En el formulario el siguiente número se escribe como texto (A0026).
@@ -189,7 +191,9 @@ function Facturacion() {
       setOpenId(row.id);
       router.replace(`/app/facturacion?id=${row.id}`);
       setMsg(`Factura ${row.number} emitida y guardada. Ya puedes imprimirla o guardarla en PDF.`);
+      medir('completar', 'facturacion');
     } catch (e) {
+      medir('error', 'facturacion');
       setMsg((e as Error).message);
     } finally {
       setBusy(false);

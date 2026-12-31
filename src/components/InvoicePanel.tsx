@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api, update } from '@/lib/client';
+import { medir, useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 import { DOC_TYPES, PAYMENT_METHODS, buyerProblems, digits, invoiceTotals, nitDV, type Buyer } from '@/lib/einvoice';
 import type { EstimateItem } from '@/lib/estimate';
@@ -28,6 +29,7 @@ export default function InvoicePanel({
   saveFirst: () => Promise<boolean>;
   onClose: () => void;
 }) {
+  useHerramienta('factura-electronica');
   const [settings, setSettings] = useState<Settings | null>(null);
   const [buyer, setBuyer] = useState<FullCustomer | undefined>(customer);
   const [cityQ, setCityQ] = useState('');
@@ -136,7 +138,9 @@ export default function InvoicePanel({
       });
       onIssued(d.invoice);
       setMsg({ text: `Factura ${d.invoice.number} emitida y enviada a la DIAN. Al cliente le llega por correo.` });
+      medir('completar', 'factura-electronica');
     } catch (e) {
+      medir('error', 'factura-electronica');
       setMsg({ text: (e as Error).message, bad: true });
     } finally {
       setBusy(false);

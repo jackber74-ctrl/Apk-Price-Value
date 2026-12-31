@@ -50,6 +50,12 @@ export default function Privacidad() {
         Dirección IP, tipo de navegador y fechas de acceso, que quedan en los registros del servidor por seguridad, y una cookie de
         sesión para mantenerte conectado.
       </p>
+      <h3>Uso de las herramientas</h3>
+      <p>
+        Para saber qué mejorar, contamos qué herramientas se abren, se terminan o fallan, y tu respuesta si contestas «¿Te sirvió esta
+        herramienta?». Lo hacemos con un código al azar guardado en tu navegador, que no se une a tu cuenta, tu nombre ni tu correo.
+        Nunca incluye lo que escribes. Si tu navegador envía la señal de «no rastrear», no contamos nada.
+      </p>
       <h3>Búsquedas</h3>
       <p>Las palabras que escribes en el buscador de proveedores se envían al servicio de búsqueda para obtener resultados.</p>
       <p>
@@ -148,8 +154,9 @@ export default function Privacidad() {
 
       <h2>11. Cookies</h2>
       <p>
-        Usamos únicamente una cookie de sesión necesaria para mantenerte conectado. No usamos cookies de publicidad ni de análisis.
-        Si en el futuro las agregamos, te lo informaremos y, cuando corresponda, te pediremos autorización.
+        Usamos una cookie de sesión necesaria para mantenerte conectado. No usamos cookies de publicidad ni de análisis. Para contar el
+        uso de las herramientas guardamos en tu navegador el código al azar descrito en el punto 2; puedes borrarlo cuando quieras
+        borrando los datos del sitio. También medimos visitas a las páginas de forma agregada, sin cookies.
       </p>
 
       <h2>12. Cambios a esta política</h2>

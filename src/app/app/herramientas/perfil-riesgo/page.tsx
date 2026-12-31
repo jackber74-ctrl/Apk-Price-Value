@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useHerramienta } from '@/lib/pulso';
 import { RISK_QUESTIONS, riskProfile } from '@/lib/finanzas';
 
 const KEY = 'apv_perfil_riesgo';
@@ -30,6 +31,8 @@ export default function PerfilRiesgoPage() {
     setShow(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  useHerramienta('perfil-riesgo', show && done);
 
   return (
     <>
