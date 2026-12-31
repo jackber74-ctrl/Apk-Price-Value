@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import CrudTable from '@/components/CrudTable';
 import { api, create, list, remove, update } from '@/lib/client';
+import { medir, useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 import EstimateDoc, { type DocProfile } from '@/components/EstimateDoc';
 import DocTrail from '@/components/DocTrail';
@@ -30,6 +31,7 @@ const blankItem = (): EstimateItem => ({ id: uid(), name: '', desc: '', kind: 'P
 function Cotizador() {
   const router = useRouter();
   const params = useSearchParams();
+  useHerramienta('cotizador');
   const [estimates, setEstimates] = useState<Estimate[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [calcs, setCalcs] = useState<Calc[]>([]);
@@ -108,9 +110,11 @@ function Cotizador() {
         refreshNext();
       }
       setMsg('Cotización guardada en tu cuenta.');
+      medir('completar', 'cotizador');
       return true;
     } catch (e) {
       setMsg((e as Error).message);
+      medir('error', 'cotizador');
       return false;
     }
   }

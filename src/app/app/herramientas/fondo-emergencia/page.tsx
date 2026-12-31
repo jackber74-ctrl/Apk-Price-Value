@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { MoneyField, NumField, Meter, parseNum, parsePesos } from '@/components/fin/Fields';
 import { STABILITY_MONTHS, emergencyFund, type Stability } from '@/lib/finanzas';
+import { useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 
 const OPTS: { id: Stability; label: string }[] = [
@@ -19,6 +20,8 @@ export default function FondoEmergenciaPage() {
 
   const e = parsePesos(essentials);
   const f = emergencyFund(e, stability, Math.max(0, Math.round(parseNum(dependents))), parsePesos(saved), Math.max(1, Math.round(parseNum(build))));
+
+  useHerramienta('fondo-emergencia', e > 0);
 
   return (
     <>

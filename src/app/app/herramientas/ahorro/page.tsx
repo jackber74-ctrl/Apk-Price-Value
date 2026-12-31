@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { MoneyField, NumField, Meter, parseNum, parsePesos } from '@/components/fin/Fields';
 import { compoundGrowth, monthsToGoal, savingsForGoal } from '@/lib/finanzas';
+import { useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 
 function plural(m: number) {
@@ -29,6 +30,8 @@ export default function AhorroPage() {
   const g = compoundGrowth(I, needed, r, n / 12);
   const C = parsePesos(canSave);
   const withC = C > 0 ? monthsToGoal(G, I, C, r) : null;
+
+  useHerramienta('ahorro', G > 0);
 
   return (
     <>

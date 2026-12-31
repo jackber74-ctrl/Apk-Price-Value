@@ -2,6 +2,7 @@
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MoneyField, NumField, parseNum, parsePesos } from '@/components/fin/Fields';
+import { useHerramienta } from '@/lib/pulso';
 import { loanSummary } from '@/lib/finanzas';
 import { money, pct } from '@/lib/format';
 
@@ -24,6 +25,8 @@ function Credito() {
   const x = parsePesos(extra) > 0 ? loanSummary(P, rate, n, parsePesos(extra)) : null;
   const monthlyCosts = parsePesos(costs);
   const rows = all ? s.rows : s.rows.slice(0, 12);
+
+  useHerramienta('credito', P > 0);
 
   return (
     <>

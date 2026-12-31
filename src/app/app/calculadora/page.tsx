@@ -8,6 +8,7 @@ import { usePlan } from '@/lib/use-plan';
 import { api, create, list, remove, update } from '@/lib/client';
 import { money, pct } from '@/lib/format';
 import { presetChannels, priceByChannel, profitAt, type Channel } from '@/lib/channels';
+import { useHerramienta } from '@/lib/pulso';
 import { DEFAULT_SETTINGS, breakEvenUnits, diagnose, monthlyAmount, suggestedPrice, supplyUnitCost, type Settings } from '@/lib/pricing';
 
 type FixedCost = { id: number; name: string; amount: number; frequency: string; mandatory: boolean };
@@ -149,6 +150,8 @@ function Calculadora() {
     const byChannel = priceByChannel(chBase, channels).map((c) => ({ ...c, atMain: profitAt(r.finalPrice, chBase, c.channel) }));
     return { materials, labor, variable, fixedMonthly, fixedPerUnit, unitCost, r, be, compRatio, diag: diagnose(r.profit, r.realMargin, target, compRatio), monthlyProfit: r.profit * units, byChannel };
   }, [st, fixed, channels, settings.iva_responsable]);
+
+  useHerramienta('calculadora', loaded && calc.r.ok && calc.unitCost > 0);
 
   function toggleFixed(id: number) {
     setSt((p) => ({

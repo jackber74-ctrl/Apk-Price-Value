@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { MoneyField, NumField, Meter, parseNum, parsePesos } from '@/components/fin/Fields';
 import { DEBT_LEVELS, debtCapacity } from '@/lib/finanzas';
+import { useHerramienta } from '@/lib/pulso';
 import { money, pct } from '@/lib/format';
 
 export default function EndeudamientoPage() {
@@ -22,6 +23,8 @@ export default function EndeudamientoPage() {
   const lvl = DEBT_LEVELS[d.level];
   const tone = d.level === 'saludable' ? 'ok' : d.level === 'aceptable' ? 'warn' : 'bad';
   const badge = d.level === 'saludable' ? '' : d.level === 'aceptable' ? 'warn' : 'bad';
+
+  useHerramienta('endeudamiento', inc > 0);
 
   return (
     <>

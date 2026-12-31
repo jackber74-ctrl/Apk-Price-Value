@@ -2,8 +2,8 @@
 // (Settings → Environment Variables) y se muestran en la política y los términos.
 // Si falta alguno, el documento muestra un aviso para que no se publique incompleto.
 
-export const TERMS_VERSION = '2026-11-04';
-export const TERMS_UPDATED = '4 de noviembre de 2026';
+export const TERMS_VERSION = '2026-12-31';
+export const TERMS_UPDATED = '31 de diciembre de 2026';
 
 const env = (key: string, fallback: string) => (process.env[key]?.trim() ? process.env[key]!.trim() : fallback);
 

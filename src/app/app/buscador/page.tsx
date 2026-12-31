@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import PlanGate from '@/components/PlanGate';
 import { api, create, list } from '@/lib/client';
+import { medir, useHerramienta } from '@/lib/pulso';
 import { money } from '@/lib/format';
 import type { SearchResult } from '@/lib/search';
 
@@ -10,6 +11,7 @@ type Supplier = { id: number; name: string };
 type Resp = { results: SearchResult[]; links: { name: string; url: string }[]; configured: boolean; error?: string };
 
 function Buscador() {
+  useHerramienta('buscador');
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<'productos' | 'proveedores'>('productos');
   const [resp, setResp] = useState<Resp | null>(null);
@@ -30,8 +32,11 @@ function Buscador() {
     setBusy(true);
     setMsg('');
     try {
-      setResp(await api<Resp>(`/api/search?mode=${mode}&q=${encodeURIComponent(q)}`));
+      const r = await api<Resp>(`/api/search?mode=${mode}&q=${encodeURIComponent(q)}`);
+      setResp(r);
+      if (r.results.length) medir('completar', 'buscador');
     } catch (err) {
+      medir('error', 'buscador');
       setMsg((err as Error).message);
     } finally {
       setBusy(false);
